@@ -1,0 +1,143 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Honeypot Dashboard</title>
+    <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+
+<div class="header">
+    <h1>Honeypot Dashboard</h1>
+    <div class="ws-indicator">
+        <div class="ws-dot" id="wsDot"></div>
+        <span id="wsStatus">Disconnected</span>
+    </div>
+</div>
+
+<div class="tabs">
+    <div class="tab active" data-tab="overview">Overview</div>
+    <div class="tab" data-tab="sessions">Sessions</div>
+    <div class="tab" data-tab="attackers">Attackers</div>
+    <div class="tab" data-tab="campaigns">Campaigns</div>
+    <div class="tab" data-tab="alerts">Alerts</div>
+</div>
+
+<div class="content">
+    <!-- Overview Tab -->
+    <div class="tab-panel active" id="tab-overview">
+        <div class="stats-grid" id="statsGrid">
+            <div class="stat-card"><div class="label">Total Sessions</div><div class="value" id="statSessions">0</div></div>
+            <div class="stat-card"><div class="label">Unique Attackers</div><div class="value accent" id="statAttackers">0</div></div>
+            <div class="stat-card"><div class="label">Sessions (24h)</div><div class="value warning" id="statRecent">0</div></div>
+            <div class="stat-card"><div class="label">Total Commands</div><div class="value" id="statCommands">0</div></div>
+            <div class="stat-card"><div class="label">Avg Threat Score</div><div class="value accent" id="statAvgScore">0</div></div>
+            <div class="stat-card"><div class="label">Campaigns</div><div class="value" id="statCampaigns">0</div></div>
+        </div>
+
+        <div class="charts-row">
+            <div class="chart-card">
+                <h3>Service Breakdown</h3>
+                <canvas id="serviceChart" width="400" height="200"></canvas>
+            </div>
+            <div class="chart-card">
+                <h3>Attacks per Hour (24h)</h3>
+                <canvas id="hourlyChart" width="400" height="200"></canvas>
+            </div>
+        </div>
+
+        <div class="feed-card">
+            <h3>Live Attack Feed</h3>
+            <div id="liveFeed"></div>
+        </div>
+    </div>
+
+    <!-- Sessions Tab -->
+    <div class="tab-panel" id="tab-sessions">
+        <div class="filters">
+            <select id="filterService">
+                <option value="">All Services</option>
+                <option value="ssh">SSH</option>
+                <option value="http">HTTP</option>
+                <option value="mysql">MySQL</option>
+            </select>
+            <input type="text" id="filterIp" placeholder="Filter by IP...">
+            <button onclick="loadSessions()">Filter</button>
+        </div>
+        <div class="table-wrapper">
+            <table>
+                <thead>
+                    <tr>
+                        <th>Time</th>
+                        <th>IP</th>
+                        <th>Service</th>
+                        <th>Duration</th>
+                        <th>Score</th>
+                        <th>Type</th>
+                        <th>Auth</th>
+                    </tr>
+                </thead>
+                <tbody id="sessionsTable"></tbody>
+            </table>
+        </div>
+        <div class="detail-panel" id="sessionDetail"></div>
+    </div>
+
+    <!-- Attackers Tab -->
+    <div class="tab-panel" id="tab-attackers">
+        <div class="table-wrapper">
+            <table>
+                <thead>
+                    <tr>
+                        <th>IP Address</th>
+                        <th>First Seen</th>
+                        <th>Last Seen</th>
+                        <th>Sessions</th>
+                        <th>Services</th>
+                        <th>Avg Score</th>
+                        <th>Type</th>
+                    </tr>
+                </thead>
+                <tbody id="attackersTable"></tbody>
+            </table>
+        </div>
+    </div>
+
+    <!-- Campaigns Tab -->
+    <div class="tab-panel" id="tab-campaigns">
+        <div class="table-wrapper">
+            <table>
+                <thead>
+                    <tr>
+                        <th>Campaign</th>
+                        <th>First Seen</th>
+                        <th>Last Seen</th>
+                        <th>Sessions</th>
+                        <th>IPs</th>
+                        <th>Indicators</th>
+                    </tr>
+                </thead>
+                <tbody id="campaignsTable"></tbody>
+            </table>
+        </div>
+    </div>
+
+    <!-- Alerts Tab -->
+    <div class="tab-panel" id="tab-alerts">
+        <div class="filters">
+            <select id="alertLevel" onchange="loadAlerts()">
+                <option value="">All Levels</option>
+                <option value="CRITICAL">Critical</option>
+                <option value="HIGH">High</option>
+                <option value="MEDIUM">Medium</option>
+                <option value="LOW">Low</option>
+            </select>
+        </div>
+        <div id="alertsList"></div>
+    </div>
+</div>
+
+<script src="/static/app.js"></script>
+</body>
+</html>

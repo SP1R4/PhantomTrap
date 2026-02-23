@@ -1,0 +1,134 @@
+{
+  "platform": {
+    "name": "Advanced Honeypot Network",
+    "version": "2.0.0"
+  },
+
+  "logging": {
+    "log_level": "INFO",
+    "log_file": "data/honeypot.log"
+  },
+
+  "honeypots": [
+    {
+      "type": "ssh",
+      "port": 22,
+      "bind_address": "0.0.0.0",
+      "enabled": true,
+      "description": "SSH honeypot with realistic filesystem",
+      "credentials": [
+        ["root", "root"],
+        ["root", "toor"],
+        ["root", "123456"],
+        ["admin", "admin"],
+        ["admin", "password"],
+        ["ubuntu", "ubuntu"],
+        ["test", "test"]
+      ],
+      "accept_after_failures": 3
+    },
+    {
+      "type": "http",
+      "port": 80,
+      "bind_address": "0.0.0.0",
+      "enabled": false,
+      "description": "HTTP web server honeypot with personality system",
+      "personality": "apache",
+      "valid_logins": [
+        ["admin", "admin123"],
+        ["admin", "password"],
+        ["root", "toor"]
+      ]
+    },
+    {
+      "type": "mysql",
+      "port": 3306,
+      "bind_address": "0.0.0.0",
+      "enabled": false,
+      "description": "MySQL database honeypot with extended protocol"
+    }
+  ],
+
+  "system_profile": {
+    "config_path": "config/system_profile.json"
+  },
+
+  "rate_limiting": {
+    "max_per_minute": 30,
+    "max_per_hour": 200
+  },
+
+  "correlation": {
+    "time_window_minutes": 60
+  },
+
+  "threat_intel": {
+    "enable_geolocation": true,
+    "geoip_database": "data/GeoLite2-City.mmdb",
+    "check_reputation": true,
+    "reputation_apis": {
+      "abuseipdb": {
+        "enabled": false,
+        "api_key": "YOUR_API_KEY_HERE"
+      },
+      "virustotal": {
+        "enabled": false,
+        "api_key": "YOUR_API_KEY_HERE"
+      }
+    }
+  },
+
+  "alerts": {
+    "enabled": true,
+    "min_threat_level": 3,
+    "channels": {
+      "console": {
+        "enabled": true
+      },
+      "file": {
+        "enabled": true,
+        "path": "data/alerts.log"
+      },
+      "email": {
+        "enabled": false,
+        "smtp_server": "smtp.gmail.com",
+        "smtp_port": 587,
+        "username": "your-email@gmail.com",
+        "password": "your-app-password",
+        "to_addresses": ["admin@example.com"]
+      },
+      "telegram": {
+        "enabled": false,
+        "bot_token": "YOUR_BOT_TOKEN",
+        "chat_id": "YOUR_CHAT_ID"
+      },
+      "webhook": {
+        "enabled": false,
+        "url": "https://your-webhook-url.com/alerts"
+      }
+    }
+  },
+
+  "analysis": {
+    "auto_analyze_malware": true,
+    "generate_signatures": true,
+    "sandbox_integration": {
+      "enabled": false,
+      "cuckoo_api": "http://localhost:8090"
+    }
+  },
+
+  "storage": {
+    "session_database": "data/sessions.db",
+    "malware_directory": "data/malware",
+    "signatures_directory": "data/signatures"
+  },
+
+  "dashboard": {
+    "enabled": true,
+    "port": 8080,
+    "bind_address": "127.0.0.1",
+    "username": "admin",
+    "password": "changeme123"
+  }
+}

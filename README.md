@@ -31,7 +31,7 @@ PhantomTrap deploys realistic SSH, HTTP, and MySQL honeypots that are designed t
 ```
                         ┌──────────────────────────┐
                         │     HoneypotManager      │
-                        │  (core/manager.py)        │
+                        │  (core/manager.py)       │
                         │                          │
                         │  SystemProfile           │
                         │  RateLimiter             │

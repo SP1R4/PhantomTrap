@@ -11,19 +11,37 @@ from typing import Dict, Tuple
 class ConnectionRateLimiter:
     """Sliding window rate limiter per IP address."""
 
+    # Run a full sweep of stale IPs once every this many calls, so IPs that
+    # connect once and never return do not accumulate forever.
+    _SWEEP_INTERVAL = 1000
+
     def __init__(self, max_per_minute: int = 30, max_per_hour: int = 200):
         self.max_per_minute = max_per_minute
         self.max_per_hour = max_per_hour
         # ip -> list of timestamps
         self._connections: Dict[str, list] = defaultdict(list)
+        self._calls_since_sweep = 0
+
+    def _sweep(self, cutoff_hour: float):
+        """Drop IPs whose every recorded connection is older than one hour."""
+        stale = [ip for ip, ts in self._connections.items()
+                 if not any(t > cutoff_hour for t in ts)]
+        for ip in stale:
+            del self._connections[ip]
 
     def is_allowed(self, ip: str) -> bool:
         """Check if a connection from this IP should be allowed."""
         now = time.monotonic()
+        cutoff_hour = now - 3600
+
+        self._calls_since_sweep += 1
+        if self._calls_since_sweep >= self._SWEEP_INTERVAL:
+            self._calls_since_sweep = 0
+            self._sweep(cutoff_hour)
+
         timestamps = self._connections[ip]
 
         # Prune entries older than 1 hour
-        cutoff_hour = now - 3600
         self._connections[ip] = timestamps = [t for t in timestamps if t > cutoff_hour]
 
         # Check hourly limit

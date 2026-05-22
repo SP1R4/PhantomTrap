@@ -5,12 +5,22 @@ aiohttp-based web server with REST API, WebSocket, and basic auth.
 
 import asyncio
 import base64
-import json
+import hmac
 import os
 from datetime import datetime
 from typing import Dict, Any, Optional, Set
 
 from aiohttp import web, WSMsgType
+
+
+def _safe_int(value: Optional[str], default: int) -> int:
+    """Parse an int query parameter, falling back to a default on bad input."""
+    if value is None:
+        return default
+    try:
+        return int(value)
+    except (TypeError, ValueError):
+        return default
 
 
 class DashboardServer:
@@ -42,6 +52,12 @@ class DashboardServer:
 
     async def start(self):
         """Start the dashboard server."""
+        if self.password == 'changeme123' and self.logger:
+            self.logger.warning(
+                "Dashboard is using the default password — change "
+                "'dashboard.password' in the config before exposing it."
+            )
+
         self.app = web.Application(middlewares=[self._auth_middleware])
         self._setup_routes()
 
@@ -90,21 +106,34 @@ class DashboardServer:
         app.router.add_get('/', self._serve_index)
         app.router.add_get('', self._serve_index)
 
+    def _credentials_valid(self, auth_header: str) -> bool:
+        """Validate a Basic auth header using constant-time comparison."""
+        if not auth_header.startswith('Basic '):
+            return False
+        try:
+            decoded = base64.b64decode(auth_header[6:]).decode()
+            user, passwd = decoded.split(':', 1)
+        except Exception:
+            return False
+        # Compare both fields with hmac.compare_digest so a wrong username
+        # cannot be distinguished from a wrong password by response timing.
+        user_ok = hmac.compare_digest(user, self.username)
+        pass_ok = hmac.compare_digest(passwd, self.password)
+        return user_ok and pass_ok
+
     @web.middleware
     async def _auth_middleware(self, request, handler):
-        """Basic auth middleware — skip for WebSocket and static files."""
-        if request.path in ('/ws',) or request.path.startswith('/static'):
+        """Basic auth middleware — applies to the API and the WebSocket.
+
+        Static assets are exempt so the login page can render. Browsers
+        replay cached Basic credentials on the same-origin WebSocket
+        handshake, so the live feed stays authenticated too.
+        """
+        if request.path.startswith('/static'):
             return await handler(request)
 
-        auth_header = request.headers.get('Authorization', '')
-        if auth_header.startswith('Basic '):
-            try:
-                decoded = base64.b64decode(auth_header[6:]).decode()
-                user, passwd = decoded.split(':', 1)
-                if user == self.username and passwd == self.password:
-                    return await handler(request)
-            except Exception:
-                pass
+        if self._credentials_valid(request.headers.get('Authorization', '')):
+            return await handler(request)
 
         return web.Response(
             status=401,
@@ -141,13 +170,10 @@ class DashboardServer:
         if 'service' in request.query:
             filters['target_service'] = request.query['service']
         if 'min_score' in request.query:
-            try:
-                filters['min_threat_score'] = int(request.query['min_score'])
-            except ValueError:
-                pass
+            filters['min_threat_score'] = _safe_int(request.query['min_score'], 0)
 
-        limit = min(int(request.query.get('limit', 50)), 200)
-        offset = int(request.query.get('offset', 0))
+        limit = max(1, min(_safe_int(request.query.get('limit'), 50), 200))
+        offset = max(0, _safe_int(request.query.get('offset'), 0))
 
         sessions = await self.db.get_sessions(filters, limit=limit, offset=offset)
         return web.json_response(sessions)
@@ -166,7 +192,7 @@ class DashboardServer:
         """GET /api/attackers — attacker profiles."""
         if not self.db:
             return web.json_response([])
-        limit = min(int(request.query.get('limit', 50)), 200)
+        limit = max(1, min(_safe_int(request.query.get('limit'), 50), 200))
         attackers = await self.db.get_attackers(limit=limit)
         return web.json_response(attackers)
 
@@ -192,7 +218,7 @@ class DashboardServer:
         if not self.db:
             return web.json_response([])
         level = request.query.get('level')
-        limit = min(int(request.query.get('limit', 50)), 200)
+        limit = max(1, min(_safe_int(request.query.get('limit'), 50), 200))
         alerts = await self.db.get_alerts(limit=limit, level=level)
         return web.json_response(alerts)
 

@@ -5,7 +5,7 @@
 
 <p align="center">
   <img src="https://img.shields.io/badge/python-3.9%2B-blue" alt="Python">
-  <img src="https://img.shields.io/badge/tests-146%20passed-brightgreen" alt="Tests">
+  <img src="https://img.shields.io/badge/tests-147%20passed-brightgreen" alt="Tests">
   <img src="https://img.shields.io/badge/license-MIT-green" alt="License">
   <img src="https://img.shields.io/badge/version-2.0.0-orange" alt="Version">
 </p>
@@ -220,14 +220,14 @@ python -m pytest tests/ -v
 ```
 
 ```
-146 passed
+147 passed
 ```
 
 | Test Suite             | Tests | Coverage Area                                    |
 |------------------------|-------|--------------------------------------------------|
 | test_behavioral.py     | 18    | Timing, n-grams, credential patterns, tool ID    |
 | test_correlator.py     | 8     | IP linking, campaign detection                   |
-| test_dashboard.py      | 18    | API endpoints, auth, WebSocket, pagination       |
+| test_dashboard.py      | 19    | API endpoints, auth, WebSocket, pagination       |
 | test_database.py       | 15    | Session CRUD, profiles, campaigns, stats, alerts |
 | test_fake_filesystem.py| 25    | /proc, ls, globs, paths, file ops, content       |
 | test_http_honeypot.py  | 19    | Routes, cookies, headers, personalities          |

@@ -16,10 +16,19 @@ Features:
 import asyncio
 import logging
 import json
+import os
+import sys
+from collections import deque
 from datetime import datetime
 from typing import Dict, List, Optional, Any
 from enum import Enum
 import uuid
+
+
+# In-memory caps so a long-running honeypot under sustained attack does
+# not grow without bound. Persisted history still lives in the database.
+SESSION_HISTORY_MAX = 5_000
+UNIQUE_ATTACKERS_MAX = 100_000
 
 
 class HoneypotType(Enum):
@@ -122,7 +131,9 @@ class HoneypotManager:
         self.config = config
         self.honeypots = {}
         self.active_sessions = {}
-        self.session_history = []
+        # Bounded ring buffer of recent sessions; total count tracked separately.
+        self.session_history = deque(maxlen=SESSION_HISTORY_MAX)
+        self._total_sessions = 0
 
         # Components (will be initialized)
         self.threat_analyzer = None
@@ -352,6 +363,8 @@ class HoneypotManager:
             await honeypot.stop()
         if self.dashboard:
             await self.dashboard.stop()
+        if self.intelligence_feed and hasattr(self.intelligence_feed, 'close'):
+            await self.intelligence_feed.close()
         if self.database:
             await self.database.close()
         self.logger.info("All honeypots stopped")
@@ -368,7 +381,9 @@ class HoneypotManager:
 
         # Update statistics
         self.stats['total_connections'] += 1
-        self.stats['unique_attackers'].add(session.source_ip)
+        unique = self.stats['unique_attackers']
+        if session.source_ip in unique or len(unique) < UNIQUE_ATTACKERS_MAX:
+            unique.add(session.source_ip)
         self.stats['services_targeted'][session.target_service] = \
             self.stats['services_targeted'].get(session.target_service, 0) + 1
 
@@ -541,8 +556,9 @@ class HoneypotManager:
                     'tags': session.tags,
                 })
 
-        # Move to history
+        # Move to history (ring buffer); keep an exact lifetime count.
         self.session_history.append(session)
+        self._total_sessions += 1
         del self.active_sessions[session_id]
 
         # Clean up connection tracker
@@ -619,14 +635,30 @@ class HoneypotManager:
             'unique_attackers': len(self.stats['unique_attackers']),
             'services_targeted': self.stats['services_targeted'],
             'active_sessions': len(self.active_sessions),
-            'total_sessions': len(self.session_history),
+            'total_sessions': self._total_sessions,
             'honeypots_running': len(self.honeypots)
         }
 
 
+def _resolve_config_path() -> str:
+    """Locate the config file regardless of the current working directory.
+
+    Order: explicit CLI argument, then the repo's config/ directory.
+    """
+    if len(sys.argv) > 1:
+        return sys.argv[1]
+    repo_root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    return os.path.join(repo_root, 'config', 'honeypot_config.json')
+
+
 async def main():
     """Main entry point"""
-    with open('config/honeypot_config.json', 'r') as f:
+    config_path = _resolve_config_path()
+    if not os.path.isfile(config_path):
+        print(f"[!] Config file not found: {config_path}", file=sys.stderr)
+        sys.exit(1)
+
+    with open(config_path, 'r') as f:
         config = json.load(f)
 
     manager = HoneypotManager(config)

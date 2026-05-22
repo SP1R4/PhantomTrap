@@ -10,6 +10,8 @@ flask>=3.0.0
 # Database
 sqlalchemy>=2.0.0
 aiosqlite>=0.19.0
+# Required by SQLAlchemy's async engine; not auto-installed on every platform
+greenlet>=3.0.0
 
 # Threat intelligence
 requests>=2.31.0
@@ -41,4 +43,5 @@ pyyaml>=6.0
 # Development
 pytest>=7.4.0
 pytest-asyncio>=0.21.0
+pytest-timeout>=2.1.0
 black>=23.7.0

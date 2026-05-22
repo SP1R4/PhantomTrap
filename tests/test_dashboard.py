@@ -248,11 +248,19 @@ async def test_sessions_pagination(client, db):
 
 @pytest.mark.asyncio
 async def test_websocket_connects(client):
-    """WebSocket should connect without auth."""
-    async with client.ws_connect('/ws') as ws:
+    """WebSocket should connect with valid auth."""
+    async with client.ws_connect('/ws', headers=_auth_header()) as ws:
         # Should receive initial stats message
         msg = await ws.receive_json()
         assert msg['type'] == 'stats'
+
+
+@pytest.mark.asyncio
+async def test_websocket_requires_auth(client):
+    """WebSocket handshake should be rejected without valid auth."""
+    from aiohttp import WSServerHandshakeError
+    with pytest.raises(WSServerHandshakeError):
+        await client.ws_connect('/ws')
 
 
 @pytest.mark.asyncio
@@ -263,7 +271,7 @@ async def test_push_event(dashboard, client):
     # Start the broadcast task manually since we didn't call start()
     broadcast_task = asyncio.create_task(dashboard._broadcast_events())
     try:
-        async with client.ws_connect('/ws') as ws:
+        async with client.ws_connect('/ws', headers=_auth_header()) as ws:
             # Consume the initial stats message
             await ws.receive_json()
 

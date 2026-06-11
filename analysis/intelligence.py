@@ -17,6 +17,7 @@ import aiohttp
 try:
     import geoip2.database
     import geoip2.errors
+
     _GEOIP2_AVAILABLE = True
 except ImportError:  # pragma: no cover - optional dependency
     _GEOIP2_AVAILABLE = False
@@ -48,15 +49,15 @@ class ThreatIntelligence:
         self.ip_cache: "OrderedDict[str, Dict[str, Any]]" = OrderedDict()
 
         # API configurations
-        self.apis = config.get('reputation_apis', {})
+        self.apis = config.get("reputation_apis", {})
 
         # Lazily created shared aiohttp session.
         self._session: Optional[aiohttp.ClientSession] = None
 
         # Optional offline GeoLite2 database reader.
         self._geoip_reader = None
-        if config.get('enable_geolocation', True):
-            self._open_geoip_database(config.get('geoip_database'))
+        if config.get("enable_geolocation", True):
+            self._open_geoip_database(config.get("geoip_database"))
 
         self.logger.info("Threat intelligence initialized")
 
@@ -112,7 +113,7 @@ class ThreatIntelligence:
         Returns:
             Geolocation data
         """
-        cached = self._cache_get(ip_address, 'geolocation')
+        cached = self._cache_get(ip_address, "geolocation")
         if cached is not None:
             return cached
 
@@ -121,7 +122,7 @@ class ThreatIntelligence:
             geolocation = await self._geolocation_from_api(ip_address)
 
         if geolocation:
-            self._cache_put(ip_address, 'geolocation', geolocation)
+            self._cache_put(ip_address, "geolocation", geolocation)
             return geolocation
         return {}
 
@@ -132,15 +133,15 @@ class ThreatIntelligence:
         try:
             r = self._geoip_reader.city(ip_address)
             return {
-                'country': r.country.name,
-                'country_code': r.country.iso_code,
-                'region': r.subdivisions.most_specific.name,
-                'city': r.city.name,
-                'latitude': r.location.latitude,
-                'longitude': r.location.longitude,
-                'isp': None,
-                'org': None,
-                'timezone': r.location.time_zone,
+                "country": r.country.name,
+                "country_code": r.country.iso_code,
+                "region": r.subdivisions.most_specific.name,
+                "city": r.city.name,
+                "latitude": r.location.latitude,
+                "longitude": r.location.longitude,
+                "isp": None,
+                "org": None,
+                "timezone": r.location.time_zone,
             }
         except geoip2.errors.AddressNotFoundError:
             return {}
@@ -157,15 +158,15 @@ class ThreatIntelligence:
                 if resp.status == 200:
                     data = await resp.json()
                     return {
-                        'country': data.get('country'),
-                        'country_code': data.get('countryCode'),
-                        'region': data.get('regionName'),
-                        'city': data.get('city'),
-                        'latitude': data.get('lat'),
-                        'longitude': data.get('lon'),
-                        'isp': data.get('isp'),
-                        'org': data.get('org'),
-                        'timezone': data.get('timezone'),
+                        "country": data.get("country"),
+                        "country_code": data.get("countryCode"),
+                        "region": data.get("regionName"),
+                        "city": data.get("city"),
+                        "latitude": data.get("lat"),
+                        "longitude": data.get("lon"),
+                        "isp": data.get("isp"),
+                        "org": data.get("org"),
+                        "timezone": data.get("timezone"),
                     }
         except (aiohttp.ClientError, json.JSONDecodeError) as e:
             self.logger.error(f"Geolocation lookup failed for {ip_address}: {e}")
@@ -183,56 +184,54 @@ class ThreatIntelligence:
         Returns:
             Reputation data
         """
-        cached = self._cache_get(ip_address, 'reputation')
+        cached = self._cache_get(ip_address, "reputation")
         if cached:
             return cached
 
-        reputation = {
-            'ip': ip_address,
-            'is_malicious': False,
-            'sources': []
-        }
+        reputation = {"ip": ip_address, "is_malicious": False, "sources": []}
 
         # Check AbuseIPDB
-        if self.apis.get('abuseipdb', {}).get('enabled'):
+        if self.apis.get("abuseipdb", {}).get("enabled"):
             abuse_data = await self._check_abuseipdb(ip_address)
             if abuse_data:
-                reputation['sources'].append('abuseipdb')
-                if abuse_data.get('abuseConfidenceScore', 0) > 50:
-                    reputation['is_malicious'] = True
-                reputation['abuseipdb'] = abuse_data
+                reputation["sources"].append("abuseipdb")
+                if abuse_data.get("abuseConfidenceScore", 0) > 50:
+                    reputation["is_malicious"] = True
+                reputation["abuseipdb"] = abuse_data
 
         # Check VirusTotal
-        if self.apis.get('virustotal', {}).get('enabled'):
+        if self.apis.get("virustotal", {}).get("enabled"):
             vt_data = await self._check_virustotal(ip_address)
             if vt_data:
-                reputation['sources'].append('virustotal')
-                if vt_data.get('malicious', 0) > 0:
-                    reputation['is_malicious'] = True
-                reputation['virustotal'] = vt_data
+                reputation["sources"].append("virustotal")
+                if vt_data.get("malicious", 0) > 0:
+                    reputation["is_malicious"] = True
+                reputation["virustotal"] = vt_data
 
-        self._cache_put(ip_address, 'reputation', reputation)
+        self._cache_put(ip_address, "reputation", reputation)
         return reputation
 
     async def _check_abuseipdb(self, ip_address: str) -> Optional[Dict]:
         """Check AbuseIPDB."""
         try:
-            api_key = self.apis['abuseipdb'].get('api_key')
+            api_key = self.apis["abuseipdb"].get("api_key")
             if not api_key:
                 return None
 
-            url = 'https://api.abuseipdb.com/api/v2/check'
-            headers = {'Accept': 'application/json', 'Key': api_key}
-            params = {'ipAddress': ip_address, 'maxAgeInDays': 90, 'verbose': True}
+            url = "https://api.abuseipdb.com/api/v2/check"
+            headers = {"Accept": "application/json", "Key": api_key}
+            params = {"ipAddress": ip_address, "maxAgeInDays": 90, "verbose": True}
 
             session = await self._get_session()
             async with session.get(
-                url, headers=headers, params=params,
+                url,
+                headers=headers,
+                params=params,
                 timeout=aiohttp.ClientTimeout(total=10),
             ) as resp:
                 if resp.status == 200:
                     data = await resp.json()
-                    return data.get('data', {})
+                    return data.get("data", {})
         except (aiohttp.ClientError, json.JSONDecodeError) as e:
             self.logger.error(f"AbuseIPDB check failed: {e}")
         except Exception as e:
@@ -242,27 +241,30 @@ class ThreatIntelligence:
     async def _check_virustotal(self, ip_address: str) -> Optional[Dict]:
         """Check VirusTotal."""
         try:
-            api_key = self.apis['virustotal'].get('api_key')
+            api_key = self.apis["virustotal"].get("api_key")
             if not api_key:
                 return None
 
-            url = f'https://www.virustotal.com/api/v3/ip_addresses/{ip_address}'
-            headers = {'x-apikey': api_key}
+            url = f"https://www.virustotal.com/api/v3/ip_addresses/{ip_address}"
+            headers = {"x-apikey": api_key}
 
             session = await self._get_session()
             async with session.get(
-                url, headers=headers,
+                url,
+                headers=headers,
                 timeout=aiohttp.ClientTimeout(total=10),
             ) as resp:
                 if resp.status == 200:
                     data = await resp.json()
-                    stats = (data.get('data', {})
-                                 .get('attributes', {})
-                                 .get('last_analysis_stats', {}))
+                    stats = (
+                        data.get("data", {})
+                        .get("attributes", {})
+                        .get("last_analysis_stats", {})
+                    )
                     return {
-                        'malicious': stats.get('malicious', 0),
-                        'suspicious': stats.get('suspicious', 0),
-                        'harmless': stats.get('harmless', 0),
+                        "malicious": stats.get("malicious", 0),
+                        "suspicious": stats.get("suspicious", 0),
+                        "harmless": stats.get("harmless", 0),
                     }
         except (aiohttp.ClientError, json.JSONDecodeError) as e:
             self.logger.error(f"VirusTotal check failed: {e}")
@@ -291,13 +293,13 @@ if __name__ == "__main__":
     import logging
 
     logging.basicConfig(level=logging.INFO)
-    logger = logging.getLogger('ThreatIntel')
+    logger = logging.getLogger("ThreatIntel")
 
     config = {
-        'reputation_apis': {
-            'abuseipdb': {
-                'enabled': False,  # Set to True with real API key
-                'api_key': 'YOUR_KEY'
+        "reputation_apis": {
+            "abuseipdb": {
+                "enabled": False,  # Set to True with real API key
+                "api_key": "YOUR_KEY",
             }
         }
     }
@@ -306,11 +308,11 @@ if __name__ == "__main__":
         intel = ThreatIntelligence(config, logger)
         try:
             print("\n[*] Testing geolocation...")
-            geo = await intel.get_geolocation('8.8.8.8')
+            geo = await intel.get_geolocation("8.8.8.8")
             print(f"Google DNS (8.8.8.8): {json.dumps(geo, indent=2)}")
 
             print("\n[*] Testing reputation...")
-            rep = await intel.check_ip('8.8.8.8')
+            rep = await intel.check_ip("8.8.8.8")
             print(f"Reputation: {json.dumps(rep, indent=2)}")
         finally:
             await intel.close()

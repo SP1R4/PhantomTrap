@@ -135,6 +135,7 @@ async def test_actuator_endpoint(client):
 
 # --- Cookie and session tests ---
 
+
 @pytest.mark.asyncio
 async def test_root_sets_session_cookie(client):
     """Root response should set a PHPSESSID cookie."""

@@ -27,35 +27,115 @@ CLIENT_SECURE_CONNECTION = 0x00008000
 CLIENT_PLUGIN_AUTH = 0x00080000
 
 SERVER_CAPABILITIES = (
-    CLIENT_LONG_PASSWORD | CLIENT_FOUND_ROWS | CLIENT_LONG_FLAG
-    | CLIENT_CONNECT_WITH_DB | CLIENT_PROTOCOL_41
-    | CLIENT_SECURE_CONNECTION | CLIENT_PLUGIN_AUTH
+    CLIENT_LONG_PASSWORD
+    | CLIENT_FOUND_ROWS
+    | CLIENT_LONG_FLAG
+    | CLIENT_CONNECT_WITH_DB
+    | CLIENT_PROTOCOL_41
+    | CLIENT_SECURE_CONNECTION
+    | CLIENT_PLUGIN_AUTH
 )
 
 # Fake database schemas
-FAKE_DATABASES = ["information_schema", "mysql", "performance_schema", "webapp", "customers"]
+FAKE_DATABASES = [
+    "information_schema",
+    "mysql",
+    "performance_schema",
+    "webapp",
+    "customers",
+]
 
 FAKE_DB_TABLES = {
-    'webapp': ['users', 'orders', 'sessions', 'config', 'payments', 'products', 'categories'],
-    'customers': ['contacts', 'invoices', 'addresses', 'subscriptions'],
-    'mysql': ['user', 'db', 'plugin', 'tables_priv', 'columns_priv', 'global_grants'],
-    'information_schema': ['tables', 'columns', 'schemata', 'key_column_usage',
-                           'table_constraints', 'statistics', 'character_sets'],
-    'performance_schema': ['events_statements_summary_by_digest', 'threads', 'mutex_instances'],
+    "webapp": [
+        "users",
+        "orders",
+        "sessions",
+        "config",
+        "payments",
+        "products",
+        "categories",
+    ],
+    "customers": ["contacts", "invoices", "addresses", "subscriptions"],
+    "mysql": ["user", "db", "plugin", "tables_priv", "columns_priv", "global_grants"],
+    "information_schema": [
+        "tables",
+        "columns",
+        "schemata",
+        "key_column_usage",
+        "table_constraints",
+        "statistics",
+        "character_sets",
+    ],
+    "performance_schema": [
+        "events_statements_summary_by_digest",
+        "threads",
+        "mutex_instances",
+    ],
 }
 
 FAKE_USERS_DATA = [
-    {"id": "1", "username": "admin", "email": "admin@example.com", "role": "administrator", "status": "active"},
-    {"id": "2", "username": "user1", "email": "user1@example.com", "role": "user", "status": "active"},
-    {"id": "3", "username": "support", "email": "support@example.com", "role": "moderator", "status": "active"},
-    {"id": "4", "username": "john.doe", "email": "john@example.com", "role": "user", "status": "inactive"},
-    {"id": "5", "username": "jane.smith", "email": "jane@example.com", "role": "user", "status": "active"},
+    {
+        "id": "1",
+        "username": "admin",
+        "email": "admin@example.com",
+        "role": "administrator",
+        "status": "active",
+    },
+    {
+        "id": "2",
+        "username": "user1",
+        "email": "user1@example.com",
+        "role": "user",
+        "status": "active",
+    },
+    {
+        "id": "3",
+        "username": "support",
+        "email": "support@example.com",
+        "role": "moderator",
+        "status": "active",
+    },
+    {
+        "id": "4",
+        "username": "john.doe",
+        "email": "john@example.com",
+        "role": "user",
+        "status": "inactive",
+    },
+    {
+        "id": "5",
+        "username": "jane.smith",
+        "email": "jane@example.com",
+        "role": "user",
+        "status": "active",
+    },
 ]
 
 FAKE_ENGINES = [
-    ("InnoDB", "DEFAULT", "Supports transactions, row-level locking, and foreign keys", "YES", "YES", "YES"),
-    ("MyISAM", "YES", "Non-transactional engine with good read performance", "NO", "NO", "NO"),
-    ("MEMORY", "YES", "Hash based, stored in memory, useful for temporary tables", "NO", "NO", "NO"),
+    (
+        "InnoDB",
+        "DEFAULT",
+        "Supports transactions, row-level locking, and foreign keys",
+        "YES",
+        "YES",
+        "YES",
+    ),
+    (
+        "MyISAM",
+        "YES",
+        "Non-transactional engine with good read performance",
+        "NO",
+        "NO",
+        "NO",
+    ),
+    (
+        "MEMORY",
+        "YES",
+        "Hash based, stored in memory, useful for temporary tables",
+        "NO",
+        "NO",
+        "NO",
+    ),
     ("CSV", "YES", "CSV storage engine", "NO", "NO", "NO"),
     ("ARCHIVE", "YES", "Archive storage engine", "NO", "NO", "NO"),
     ("BLACKHOLE", "YES", "/dev/null storage engine", "NO", "NO", "NO"),
@@ -64,39 +144,39 @@ FAKE_ENGINES = [
 ]
 
 FAKE_VARIABLES = {
-    'auto_increment_increment': '1',
-    'auto_increment_offset': '1',
-    'character_set_client': 'utf8mb4',
-    'character_set_connection': 'utf8mb4',
-    'character_set_database': 'utf8mb4',
-    'character_set_results': 'utf8mb4',
-    'character_set_server': 'utf8mb4',
-    'collation_connection': 'utf8mb4_general_ci',
-    'collation_database': 'utf8mb4_general_ci',
-    'collation_server': 'utf8mb4_general_ci',
-    'connect_timeout': '10',
-    'datadir': '/var/lib/mysql/',
-    'default_storage_engine': 'InnoDB',
-    'hostname': 'localhost',
-    'innodb_buffer_pool_size': '134217728',
-    'innodb_log_file_size': '50331648',
-    'innodb_version': '5.7.33',
-    'log_error': '/var/log/mysql/error.log',
-    'lower_case_table_names': '0',
-    'max_allowed_packet': '67108864',
-    'max_connections': '151',
-    'port': '3306',
-    'query_cache_size': '1048576',
-    'server_id': '1',
-    'skip_networking': 'OFF',
-    'socket': '/var/run/mysqld/mysqld.sock',
-    'sql_mode': 'ONLY_FULL_GROUP_BY,STRICT_TRANS_TABLES,NO_ZERO_IN_DATE,NO_ZERO_DATE,ERROR_FOR_DIVISION_BY_ZERO,NO_ENGINE_SUBSTITUTION',
-    'tmpdir': '/tmp',
-    'version': '5.7.33',
-    'version_comment': '(Ubuntu)',
-    'version_compile_machine': 'x86_64',
-    'version_compile_os': 'Linux',
-    'wait_timeout': '28800',
+    "auto_increment_increment": "1",
+    "auto_increment_offset": "1",
+    "character_set_client": "utf8mb4",
+    "character_set_connection": "utf8mb4",
+    "character_set_database": "utf8mb4",
+    "character_set_results": "utf8mb4",
+    "character_set_server": "utf8mb4",
+    "collation_connection": "utf8mb4_general_ci",
+    "collation_database": "utf8mb4_general_ci",
+    "collation_server": "utf8mb4_general_ci",
+    "connect_timeout": "10",
+    "datadir": "/var/lib/mysql/",
+    "default_storage_engine": "InnoDB",
+    "hostname": "localhost",
+    "innodb_buffer_pool_size": "134217728",
+    "innodb_log_file_size": "50331648",
+    "innodb_version": "5.7.33",
+    "log_error": "/var/log/mysql/error.log",
+    "lower_case_table_names": "0",
+    "max_allowed_packet": "67108864",
+    "max_connections": "151",
+    "port": "3306",
+    "query_cache_size": "1048576",
+    "server_id": "1",
+    "skip_networking": "OFF",
+    "socket": "/var/run/mysqld/mysqld.sock",
+    "sql_mode": "ONLY_FULL_GROUP_BY,STRICT_TRANS_TABLES,NO_ZERO_IN_DATE,NO_ZERO_DATE,ERROR_FOR_DIVISION_BY_ZERO,NO_ENGINE_SUBSTITUTION",
+    "tmpdir": "/tmp",
+    "version": "5.7.33",
+    "version_comment": "(Ubuntu)",
+    "version_compile_machine": "x86_64",
+    "version_compile_os": "Linux",
+    "wait_timeout": "28800",
 }
 
 
@@ -107,8 +187,11 @@ def _make_packet(sequence_id: int, payload: bytes) -> bytes:
     return header + payload
 
 
-def _build_greeting_packet(salt: bytes, connection_id: int = 42,
-                           server_version: bytes = b"5.7.33-0ubuntu0.18.04.1") -> bytes:
+def _build_greeting_packet(
+    salt: bytes,
+    connection_id: int = 42,
+    server_version: bytes = b"5.7.33-0ubuntu0.18.04.1",
+) -> bytes:
     """Build the MySQL initial handshake (greeting) packet."""
     payload = bytearray()
     payload.append(10)
@@ -128,7 +211,9 @@ def _build_greeting_packet(salt: bytes, connection_id: int = 42,
     return _make_packet(0, bytes(payload))
 
 
-def _build_ok_packet(sequence_id: int, affected_rows: int = 0, last_insert_id: int = 0) -> bytes:
+def _build_ok_packet(
+    sequence_id: int, affected_rows: int = 0, last_insert_id: int = 0
+) -> bytes:
     """Build a MySQL OK packet."""
     payload = bytearray()
     payload.append(0x00)
@@ -139,13 +224,15 @@ def _build_ok_packet(sequence_id: int, affected_rows: int = 0, last_insert_id: i
     return _make_packet(sequence_id, bytes(payload))
 
 
-def _build_error_packet(sequence_id: int, code: int, message: str, sqlstate: str = "HY000") -> bytes:
+def _build_error_packet(
+    sequence_id: int, code: int, message: str, sqlstate: str = "HY000"
+) -> bytes:
     """Build a MySQL ERR packet with proper error code."""
     payload = bytearray()
     payload.append(0xFF)
     payload.extend(struct.pack("<H", code))
     payload.extend(b"#")
-    payload.extend(sqlstate.encode("utf-8")[:5].ljust(5, b'0'))
+    payload.extend(sqlstate.encode("utf-8")[:5].ljust(5, b"0"))
     payload.extend(message.encode("utf-8"))
     return _make_packet(sequence_id, bytes(payload))
 
@@ -208,8 +295,13 @@ def _build_statistics_response(sequence_id: int) -> bytes:
 class MySQLClientHandler:
     """Handles a single MySQL client connection."""
 
-    def __init__(self, honeypot: "MySQLHoneypot", reader: asyncio.StreamReader,
-                 writer: asyncio.StreamWriter, connection_id: int):
+    def __init__(
+        self,
+        honeypot: "MySQLHoneypot",
+        reader: asyncio.StreamReader,
+        writer: asyncio.StreamWriter,
+        connection_id: int,
+    ):
         self.honeypot = honeypot
         self.reader = reader
         self.writer = writer
@@ -245,6 +337,7 @@ class MySQLClientHandler:
             # Notify connection
             if self.honeypot.on_connection:
                 from core.manager import HoneypotSession
+
                 session = HoneypotSession(ip, port, "mysql", self.honeypot.port)
                 await self.honeypot.on_connection(session)
                 self.session_id = session.session_id
@@ -275,16 +368,22 @@ class MySQLClientHandler:
                     self.writer.write(_build_statistics_response(1))
                     await self.writer.drain()
                 elif cmd_type == 0x04:  # COM_FIELD_LIST
-                    table = packet[1:].decode("utf-8", errors="replace").strip('\x00')
-                    self.honeypot.logger.info(f"MySQL COM_FIELD_LIST: {table} from {ip}")
+                    table = packet[1:].decode("utf-8", errors="replace").strip("\x00")
+                    self.honeypot.logger.info(
+                        f"MySQL COM_FIELD_LIST: {table} from {ip}"
+                    )
                     eof = struct.pack("<BHH", 0xFE, 0, MYSQL_STATUS_AUTOCOMMIT)
                     self.writer.write(_make_packet(1, eof))
                     await self.writer.drain()
                 elif cmd_type == 0x16:  # COM_STMT_PREPARE
                     query = packet[1:].decode("utf-8", errors="replace").strip()
-                    self.honeypot.logger.info(f"MySQL COM_STMT_PREPARE: {query} from {ip}")
+                    self.honeypot.logger.info(
+                        f"MySQL COM_STMT_PREPARE: {query} from {ip}"
+                    )
                     if self.honeypot.on_command:
-                        await self.honeypot.on_command(self.session_id, f"PREPARE: {query}")
+                        await self.honeypot.on_command(
+                            self.session_id, f"PREPARE: {query}"
+                        )
                     # Send OK for prepare with statement_id=1
                     resp = bytearray()
                     resp.append(0x00)  # status
@@ -355,11 +454,15 @@ class MySQLClientHandler:
             db_end = data.index(0x00, offset)
             self.database = data[offset:db_end].decode("utf-8", errors="replace")
 
-        self.honeypot.logger.info(f"MySQL auth: user={self.username} db={self.database} from {ip}")
+        self.honeypot.logger.info(
+            f"MySQL auth: user={self.username} db={self.database} from {ip}"
+        )
 
         if self.honeypot.on_authentication:
             asyncio.create_task(
-                self.honeypot.on_authentication(self.session_id, self.username or "", password_display, True)
+                self.honeypot.on_authentication(
+                    self.session_id, self.username or "", password_display, True
+                )
             )
 
     async def _handle_use_db(self, db: str, ip: str):
@@ -371,7 +474,9 @@ class MySQLClientHandler:
                 await self.honeypot.on_command(self.session_id, f"USE {db_clean}")
             self.writer.write(_build_ok_packet(1))
         else:
-            self.writer.write(_build_error_packet(1, 1049, f"Unknown database '{db_clean}'", "42000"))
+            self.writer.write(
+                _build_error_packet(1, 1049, f"Unknown database '{db_clean}'", "42000")
+            )
         await self.writer.drain()
 
     async def _handle_query(self, query: str, ip: str):
@@ -390,8 +495,8 @@ class MySQLClientHandler:
 
         # SHOW TABLES
         if query_upper == "SHOW TABLES":
-            db = self.database or 'webapp'
-            tables = FAKE_DB_TABLES.get(db, ['unknown_table'])
+            db = self.database or "webapp"
+            tables = FAKE_DB_TABLES.get(db, ["unknown_table"])
             col_name = f"Tables_in_{db}"
             self.writer.write(_build_resultset(1, [col_name], [[t] for t in tables]))
             await self.writer.drain()
@@ -406,18 +511,22 @@ class MySQLClientHandler:
             return
 
         # SHOW VARIABLES
-        if query_upper.startswith("SHOW VARIABLES") or query_upper.startswith("SHOW GLOBAL VARIABLES"):
+        if query_upper.startswith("SHOW VARIABLES") or query_upper.startswith(
+            "SHOW GLOBAL VARIABLES"
+        ):
             like_pattern = None
             if "LIKE" in query_upper:
                 import re
+
                 m = re.search(r"LIKE\s+'([^']+)'", query, re.IGNORECASE)
                 if m:
-                    like_pattern = m.group(1).replace('%', '.*')
+                    like_pattern = m.group(1).replace("%", ".*")
 
             rows = []
             for k, v in sorted(FAKE_VARIABLES.items()):
                 if like_pattern:
                     import re as re2
+
                     if not re2.match(like_pattern, k, re2.IGNORECASE):
                         continue
                 rows.append([k, v])
@@ -426,26 +535,28 @@ class MySQLClientHandler:
             return
 
         # SHOW STATUS
-        if query_upper.startswith("SHOW STATUS") or query_upper.startswith("SHOW GLOBAL STATUS"):
+        if query_upper.startswith("SHOW STATUS") or query_upper.startswith(
+            "SHOW GLOBAL STATUS"
+        ):
             status_vars = {
-                'Aborted_clients': str(random.randint(0, 50)),
-                'Aborted_connects': str(random.randint(0, 100)),
-                'Bytes_received': str(random.randint(100000, 10000000)),
-                'Bytes_sent': str(random.randint(500000, 50000000)),
-                'Connections': str(random.randint(100, 10000)),
-                'Created_tmp_disk_tables': str(random.randint(0, 500)),
-                'Innodb_buffer_pool_pages_data': str(random.randint(100, 8000)),
-                'Innodb_rows_read': str(random.randint(10000, 1000000)),
-                'Innodb_rows_inserted': str(random.randint(1000, 100000)),
-                'Max_used_connections': str(random.randint(5, 50)),
-                'Open_tables': str(random.randint(50, 300)),
-                'Queries': str(random.randint(10000, 500000)),
-                'Questions': str(random.randint(10000, 500000)),
-                'Slow_queries': str(random.randint(0, 100)),
-                'Threads_connected': str(random.randint(1, 10)),
-                'Threads_running': str(random.randint(1, 5)),
-                'Uptime': str(random.randint(86400, 86400 * 180)),
-                'Uptime_since_flush_status': str(random.randint(86400, 86400 * 180)),
+                "Aborted_clients": str(random.randint(0, 50)),
+                "Aborted_connects": str(random.randint(0, 100)),
+                "Bytes_received": str(random.randint(100000, 10000000)),
+                "Bytes_sent": str(random.randint(500000, 50000000)),
+                "Connections": str(random.randint(100, 10000)),
+                "Created_tmp_disk_tables": str(random.randint(0, 500)),
+                "Innodb_buffer_pool_pages_data": str(random.randint(100, 8000)),
+                "Innodb_rows_read": str(random.randint(10000, 1000000)),
+                "Innodb_rows_inserted": str(random.randint(1000, 100000)),
+                "Max_used_connections": str(random.randint(5, 50)),
+                "Open_tables": str(random.randint(50, 300)),
+                "Queries": str(random.randint(10000, 500000)),
+                "Questions": str(random.randint(10000, 500000)),
+                "Slow_queries": str(random.randint(0, 100)),
+                "Threads_connected": str(random.randint(1, 10)),
+                "Threads_running": str(random.randint(1, 5)),
+                "Uptime": str(random.randint(86400, 86400 * 180)),
+                "Uptime_since_flush_status": str(random.randint(86400, 86400 * 180)),
             }
             rows = [[k, v] for k, v in sorted(status_vars.items())]
             self.writer.write(_build_resultset(1, ["Variable_name", "Value"], rows))
@@ -477,13 +588,15 @@ class MySQLClientHandler:
                 f"  PRIMARY KEY (`id`)\n"
                 f") ENGINE=InnoDB DEFAULT CHARSET=utf8mb4"
             )
-            self.writer.write(_build_resultset(1, ["Table", "Create Table"], [[table, create_sql]]))
+            self.writer.write(
+                _build_resultset(1, ["Table", "Create Table"], [[table, create_sql]])
+            )
             await self.writer.drain()
             return
 
         # SHOW GRANTS
         if query_upper.startswith("SHOW GRANTS"):
-            user = self.username or 'root'
+            user = self.username or "root"
             rows = [
                 [f"GRANT ALL PRIVILEGES ON *.* TO '{user}'@'%' WITH GRANT OPTION"],
             ]
@@ -492,12 +605,31 @@ class MySQLClientHandler:
             return
 
         # SHOW PROCESSLIST
-        if query_upper.startswith("SHOW PROCESSLIST") or query_upper == "SHOW FULL PROCESSLIST":
+        if (
+            query_upper.startswith("SHOW PROCESSLIST")
+            or query_upper == "SHOW FULL PROCESSLIST"
+        ):
             rows = [
-                [str(self.connection_id), self.username or "root", "localhost",
-                 self.database or "webapp", "Query", "0", "init", query],
-                [str(self.connection_id + 1), "system user", "",
-                 None, "Sleep", str(random.randint(1, 1000)), "", None],
+                [
+                    str(self.connection_id),
+                    self.username or "root",
+                    "localhost",
+                    self.database or "webapp",
+                    "Query",
+                    "0",
+                    "init",
+                    query,
+                ],
+                [
+                    str(self.connection_id + 1),
+                    "system user",
+                    "",
+                    None,
+                    "Sleep",
+                    str(random.randint(1, 1000)),
+                    "",
+                    None,
+                ],
             ]
             cols = ["Id", "User", "Host", "db", "Command", "Time", "State", "Info"]
             self.writer.write(_build_resultset(1, cols, rows))
@@ -516,13 +648,27 @@ class MySQLClientHandler:
             return
 
         # DROP / DELETE / INSERT / UPDATE / CREATE / ALTER
-        dangerous_prefixes = ("DROP", "DELETE", "INSERT", "UPDATE", "CREATE", "ALTER", "TRUNCATE")
+        dangerous_prefixes = (
+            "DROP",
+            "DELETE",
+            "INSERT",
+            "UPDATE",
+            "CREATE",
+            "ALTER",
+            "TRUNCATE",
+        )
         if any(query_upper.startswith(kw) for kw in dangerous_prefixes):
             self.honeypot.logger.warning(f"Dangerous SQL from {ip}: {query}")
             if query_upper.startswith("INSERT"):
-                self.writer.write(_build_ok_packet(1, affected_rows=1, last_insert_id=random.randint(1, 100)))
+                self.writer.write(
+                    _build_ok_packet(
+                        1, affected_rows=1, last_insert_id=random.randint(1, 100)
+                    )
+                )
             elif query_upper.startswith("UPDATE") or query_upper.startswith("DELETE"):
-                self.writer.write(_build_ok_packet(1, affected_rows=random.randint(0, 5)))
+                self.writer.write(
+                    _build_ok_packet(1, affected_rows=random.randint(0, 5))
+                )
             else:
                 self.writer.write(_build_ok_packet(1))
             await self.writer.drain()
@@ -550,11 +696,14 @@ class MySQLClientHandler:
 
         # Default: syntax error for unrecognized
         if query.strip():
-            self.writer.write(_build_error_packet(
-                1, 1064,
-                f"You have an error in your SQL syntax near '{query[:30]}'",
-                "42000"
-            ))
+            self.writer.write(
+                _build_error_packet(
+                    1,
+                    1064,
+                    f"You have an error in your SQL syntax near '{query[:30]}'",
+                    "42000",
+                )
+            )
         else:
             self.writer.write(_build_ok_packet(1))
         await self.writer.drain()
@@ -563,31 +712,41 @@ class MySQLClientHandler:
         """Handle SELECT queries."""
         # SELECT VERSION()
         if "VERSION()" in query_upper:
-            self.writer.write(_build_resultset(1, ["version()"], [[self._server_version.decode()]]))
+            self.writer.write(
+                _build_resultset(1, ["version()"], [[self._server_version.decode()]])
+            )
             await self.writer.drain()
             return
 
         # SELECT @@version_comment
         if "@@VERSION_COMMENT" in query_upper:
-            self.writer.write(_build_resultset(1, ["@@version_comment"], [["(Ubuntu)"]]))
+            self.writer.write(
+                _build_resultset(1, ["@@version_comment"], [["(Ubuntu)"]])
+            )
             await self.writer.drain()
             return
 
         # SELECT @@version
         if "@@VERSION" in query_upper and "COMMENT" not in query_upper:
-            self.writer.write(_build_resultset(1, ["@@version"], [[self._server_version.decode()]]))
+            self.writer.write(
+                _build_resultset(1, ["@@version"], [[self._server_version.decode()]])
+            )
             await self.writer.drain()
             return
 
         # SELECT DATABASE()
         if "DATABASE()" in query_upper:
-            self.writer.write(_build_resultset(1, ["database()"], [[self.database or "webapp"]]))
+            self.writer.write(
+                _build_resultset(1, ["database()"], [[self.database or "webapp"]])
+            )
             await self.writer.drain()
             return
 
         # SELECT CURRENT_USER()
         if "CURRENT_USER" in query_upper or "USER()" in query_upper:
-            self.writer.write(_build_resultset(1, ["current_user()"], [[f"{self.username}@%"]]))
+            self.writer.write(
+                _build_resultset(1, ["current_user()"], [[f"{self.username}@%"]])
+            )
             await self.writer.drain()
             return
 
@@ -596,7 +755,9 @@ class MySQLClientHandler:
             rows = []
             for db, tables in FAKE_DB_TABLES.items():
                 for t in tables:
-                    rows.append([db, t, "BASE TABLE", "InnoDB", str(random.randint(10, 10000))])
+                    rows.append(
+                        [db, t, "BASE TABLE", "InnoDB", str(random.randint(10, 10000))]
+                    )
             cols = ["TABLE_SCHEMA", "TABLE_NAME", "TABLE_TYPE", "ENGINE", "TABLE_ROWS"]
             self.writer.write(_build_resultset(1, cols, rows))
             await self.writer.drain()
@@ -614,7 +775,14 @@ class MySQLClientHandler:
                 ["webapp", "orders", "user_id", "int(11)", "YES", "MUL"],
                 ["webapp", "orders", "total", "decimal(10,2)", "YES", ""],
             ]
-            cols = ["TABLE_SCHEMA", "TABLE_NAME", "COLUMN_NAME", "COLUMN_TYPE", "IS_NULLABLE", "COLUMN_KEY"]
+            cols = [
+                "TABLE_SCHEMA",
+                "TABLE_NAME",
+                "COLUMN_NAME",
+                "COLUMN_TYPE",
+                "IS_NULLABLE",
+                "COLUMN_KEY",
+            ]
             self.writer.write(_build_resultset(1, cols, rows))
             await self.writer.drain()
             return
@@ -622,7 +790,11 @@ class MySQLClientHandler:
         # SELECT from information_schema.schemata
         if "INFORMATION_SCHEMA.SCHEMATA" in query_upper:
             rows = [[db, "utf8mb4", "utf8mb4_general_ci"] for db in FAKE_DATABASES]
-            cols = ["SCHEMA_NAME", "DEFAULT_CHARACTER_SET_NAME", "DEFAULT_COLLATION_NAME"]
+            cols = [
+                "SCHEMA_NAME",
+                "DEFAULT_CHARACTER_SET_NAME",
+                "DEFAULT_COLLATION_NAME",
+            ]
             self.writer.write(_build_resultset(1, cols, rows))
             await self.writer.drain()
             return
@@ -630,7 +802,10 @@ class MySQLClientHandler:
         # SELECT * FROM users / orders etc
         if "FROM USERS" in query_upper or "FROM `USERS`" in query_upper:
             columns = ["id", "username", "email", "role", "status"]
-            rows = [[r[k] for k in ["id", "username", "email", "role", "status"]] for r in FAKE_USERS_DATA]
+            rows = [
+                [r[k] for k in ["id", "username", "email", "role", "status"]]
+                for r in FAKE_USERS_DATA
+            ]
             self.writer.write(_build_resultset(1, columns, rows))
             await self.writer.drain()
             return
@@ -641,23 +816,26 @@ class MySQLClientHandler:
                 ["2", "2", "2024-01-16", "89.50", "completed"],
                 ["3", "1", "2024-02-01", "299.00", "pending"],
             ]
-            self.writer.write(_build_resultset(1, ["id", "user_id", "date", "total", "status"], rows))
+            self.writer.write(
+                _build_resultset(1, ["id", "user_id", "date", "total", "status"], rows)
+            )
             await self.writer.drain()
             return
 
         # Check if table doesn't exist
         import re
-        table_match = re.search(r'FROM\s+`?(\w+)`?', query, re.IGNORECASE)
+
+        table_match = re.search(r"FROM\s+`?(\w+)`?", query, re.IGNORECASE)
         if table_match:
             table_name = table_match.group(1)
-            db = self.database or 'webapp'
+            db = self.database or "webapp"
             known_tables = FAKE_DB_TABLES.get(db, [])
             if table_name.lower() not in [t.lower() for t in known_tables]:
-                self.writer.write(_build_error_packet(
-                    1, 1146,
-                    f"Table '{db}.{table_name}' doesn't exist",
-                    "42S02"
-                ))
+                self.writer.write(
+                    _build_error_packet(
+                        1, 1146, f"Table '{db}.{table_name}' doesn't exist", "42S02"
+                    )
+                )
                 await self.writer.drain()
                 return
 
@@ -680,7 +858,9 @@ class MySQLHoneypot:
         version_str = "5.7.33-0ubuntu0.18.04.1"
         if system_profile and system_profile.mysql_version:
             version_str = system_profile.mysql_version
-        self.server_version = version_str.encode() if isinstance(version_str, str) else version_str
+        self.server_version = (
+            version_str.encode() if isinstance(version_str, str) else version_str
+        )
 
         self.server: Optional[asyncio.AbstractServer] = None
         self._connection_counter = 0
@@ -707,7 +887,9 @@ class MySQLHoneypot:
             await self.server.wait_closed()
             self.logger.info("MySQL honeypot stopped")
 
-    async def _client_connected(self, reader: asyncio.StreamReader, writer: asyncio.StreamWriter):
+    async def _client_connected(
+        self, reader: asyncio.StreamReader, writer: asyncio.StreamWriter
+    ):
         self._connection_counter += 1
         handler = MySQLClientHandler(self, reader, writer, self._connection_counter)
         await handler.handle()

@@ -6,4 +6,7 @@
 pytest>=7.4.0
 pytest-asyncio>=0.21.0
 pytest-timeout>=2.1.0
-black>=23.7.0
+# Pinned exactly: black changes formatting between releases and its newest
+# versions have dropped Python 3.9, so an unpinned install formats differently
+# depending on the runner's Python. Keep this in sync with the CI lint job.
+black==25.11.0

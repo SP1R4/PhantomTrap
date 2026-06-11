@@ -43,7 +43,9 @@ jobs:
           cache: pip
 
       - name: Install black
-        run: pip install black>=23.7.0
+        # Quoted and pinned: keep the version identical to requirements-dev.txt
+        # so local and CI formatting never drift.
+        run: pip install "black==25.11.0"
 
       - name: Check formatting
         run: black --check --diff .

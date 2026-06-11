@@ -25,7 +25,10 @@
         ["ubuntu", "ubuntu"],
         ["test", "test"]
       ],
-      "accept_after_failures": 3
+      "accept_after_failures": 3,
+      "fetch_downloads": false,
+      "max_download_bytes": 10485760,
+      "download_timeout": 15
     },
     {
       "type": "http",
@@ -55,7 +58,8 @@
 
   "rate_limiting": {
     "max_per_minute": 30,
-    "max_per_hour": 200
+    "max_per_hour": 200,
+    "max_global_per_minute": 600
   },
 
   "correlation": {
@@ -121,7 +125,8 @@
   "storage": {
     "session_database": "data/sessions.db",
     "malware_directory": "data/malware",
-    "signatures_directory": "data/signatures"
+    "signatures_directory": "data/signatures",
+    "json_session_backup": false
   },
 
   "dashboard": {

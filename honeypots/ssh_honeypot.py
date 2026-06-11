@@ -8,7 +8,7 @@ import asyncio
 import asyncssh
 from asyncssh import SSHServer, SSHServerSession, SSHServerChannel
 from typing import Optional, Callable, Dict, Any, List
-from datetime import datetime
+from datetime import datetime, timezone
 import os
 import random
 import time
@@ -16,32 +16,43 @@ import time
 from honeypots.fake_filesystem import RealisticFilesystem
 
 
+# Fallback credential set used only when the honeypot config does not supply
+# its own `credentials` list. Keep the real list in config/honeypot_config.json.
+DEFAULT_CREDENTIALS = [
+    ("root", "root"),
+    ("root", "toor"),
+    ("root", "123456"),
+    ("admin", "admin"),
+    ("admin", "password"),
+    ("ubuntu", "ubuntu"),
+    ("test", "test"),
+]
+
+
 class HoneypotSSHServerSession(SSHServerSession):
     """SSH server session handler with realistic shell emulation."""
 
-    def __init__(self, session_callback, filesystem, system_profile=None, username='root'):
+    def __init__(
+        self, session_callback, filesystem, system_profile=None, username="root"
+    ):
         self.session_callback = session_callback
-        self.session_data = {
-            'commands': [],
-            'username': username,
-            'password': None
-        }
+        self.session_data = {"commands": [], "username": username, "password": None}
         self.filesystem = filesystem
         self.profile = system_profile
         self._username = username
-        self._hostname = system_profile.hostname if system_profile else 'server'
+        self._hostname = system_profile.hostname if system_profile else "server"
         self._env = {
-            'HOME': '/root',
-            'USER': username,
-            'LOGNAME': username,
-            'SHELL': '/bin/bash',
-            'PATH': '/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin',
-            'PWD': '/root',
-            'TERM': 'xterm-256color',
-            'LANG': 'en_US.UTF-8',
-            'HOSTNAME': self._hostname,
+            "HOME": "/root",
+            "USER": username,
+            "LOGNAME": username,
+            "SHELL": "/bin/bash",
+            "PATH": "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin",
+            "PWD": "/root",
+            "TERM": "xterm-256color",
+            "LANG": "en_US.UTF-8",
+            "HOSTNAME": self._hostname,
         }
-        self._input_buffer = ''
+        self._input_buffer = ""
 
     def connection_made(self, chan: SSHServerChannel):
         self._chan = chan
@@ -56,28 +67,30 @@ class HoneypotSSHServerSession(SSHServerSession):
         return True
 
     def subsystem_requested(self, subsystem: str) -> bool:
-        return subsystem == 'sftp'
+        return subsystem == "sftp"
 
     def data_received(self, data, datatype):
         """Handle interactive input."""
         for ch in data:
-            if ch == '\r' or ch == '\n':
+            if ch == "\r" or ch == "\n":
                 if self._input_buffer.strip():
-                    asyncio.ensure_future(self._process_command_async(self._input_buffer.strip()))
+                    asyncio.ensure_future(
+                        self._process_command_async(self._input_buffer.strip())
+                    )
                 else:
                     self._send_prompt()
-                self._input_buffer = ''
-            elif ch == '\x7f' or ch == '\x08':  # Backspace
+                self._input_buffer = ""
+            elif ch == "\x7f" or ch == "\x08":  # Backspace
                 if self._input_buffer:
                     self._input_buffer = self._input_buffer[:-1]
-                    self._chan.write('\x08 \x08')
-            elif ch == '\x03':  # Ctrl+C
-                self._input_buffer = ''
-                self._chan.write('^C\n')
+                    self._chan.write("\x08 \x08")
+            elif ch == "\x03":  # Ctrl+C
+                self._input_buffer = ""
+                self._chan.write("^C\n")
                 self._send_prompt()
-            elif ch == '\x04':  # Ctrl+D
+            elif ch == "\x04":  # Ctrl+D
                 if not self._input_buffer:
-                    self._chan.write('logout\n')
+                    self._chan.write("logout\n")
                     self._chan.close()
             else:
                 self._input_buffer += ch
@@ -85,27 +98,28 @@ class HoneypotSSHServerSession(SSHServerSession):
 
     def _send_prompt(self):
         cwd = self.filesystem.cwd
-        if cwd == '/root':
-            cwd_display = '~'
-        elif cwd.startswith('/root/'):
-            cwd_display = '~/' + cwd[6:]
+        if cwd == "/root":
+            cwd_display = "~"
+        elif cwd.startswith("/root/"):
+            cwd_display = "~/" + cwd[6:]
         else:
             cwd_display = cwd
-        prompt_char = '#' if self._username == 'root' else '$'
-        self._chan.write(f"{self._username}@{self._hostname}:{cwd_display}{prompt_char} ")
+        prompt_char = "#" if self._username == "root" else "$"
+        self._chan.write(
+            f"{self._username}@{self._hostname}:{cwd_display}{prompt_char} "
+        )
 
     async def _process_command_async(self, command: str):
         """Process a command with realistic timing."""
-        self._chan.write('\n')
+        self._chan.write("\n")
 
         # Log the command
-        self.session_data['commands'].append({
-            'command': command,
-            'timestamp': datetime.utcnow().isoformat()
-        })
+        self.session_data["commands"].append(
+            {"command": command, "timestamp": datetime.now(timezone.utc).isoformat()}
+        )
 
         if self.session_callback:
-            asyncio.create_task(self.session_callback('command', command))
+            asyncio.create_task(self.session_callback("command", command))
 
         # Add to bash_history
         self.filesystem.add_history(command)
@@ -117,10 +131,10 @@ class HoneypotSSHServerSession(SSHServerSession):
             # Realistic timing
             await asyncio.sleep(random.uniform(0.01, 0.05))
             self._chan.write(output)
-            if not output.endswith('\n'):
-                self._chan.write('\n')
+            if not output.endswith("\n"):
+                self._chan.write("\n")
 
-        self._env['PWD'] = self.filesystem.cwd
+        self._env["PWD"] = self.filesystem.cwd
         self._send_prompt()
 
     async def _execute_shell_line(self, line: str) -> str:
@@ -135,25 +149,27 @@ class HoneypotSSHServerSession(SSHServerSession):
                 continue
 
             output = self._execute_single_command(seg_cmd)
-            success = not output.startswith(('bash:', 'cat:', 'cd:', 'ls:', 'rm:', 'mkdir:', 'chmod:'))
+            success = not output.startswith(
+                ("bash:", "cat:", "cd:", "ls:", "rm:", "mkdir:", "chmod:")
+            )
 
-            if seg_type == '&&' and not success:
+            if seg_type == "&&" and not success:
                 all_output.append(output)
                 break
-            elif seg_type == '||' and success:
+            elif seg_type == "||" and success:
                 all_output.append(output)
                 break
             else:
                 if output:
                     all_output.append(output)
 
-        return '\n'.join(all_output)
+        return "\n".join(all_output)
 
     def _split_chain(self, line: str) -> List[tuple]:
         """Split command by ;, &&, ||."""
         results = []
-        current = ''
-        chain_type = ';'  # first command always runs
+        current = ""
+        chain_type = ";"  # first command always runs
         i = 0
         in_quotes = None
 
@@ -167,19 +183,19 @@ class HoneypotSSHServerSession(SSHServerSession):
                 current += ch
             elif in_quotes:
                 current += ch
-            elif ch == ';':
+            elif ch == ";":
                 results.append((chain_type, current))
-                current = ''
-                chain_type = ';'
-            elif ch == '&' and i + 1 < len(line) and line[i + 1] == '&':
+                current = ""
+                chain_type = ";"
+            elif ch == "&" and i + 1 < len(line) and line[i + 1] == "&":
                 results.append((chain_type, current))
-                current = ''
-                chain_type = '&&'
+                current = ""
+                chain_type = "&&"
                 i += 1
-            elif ch == '|' and i + 1 < len(line) and line[i + 1] == '|':
+            elif ch == "|" and i + 1 < len(line) and line[i + 1] == "|":
                 results.append((chain_type, current))
-                current = ''
-                chain_type = '||'
+                current = ""
+                chain_type = "||"
                 i += 1
             else:
                 current += ch
@@ -195,9 +211,9 @@ class HoneypotSSHServerSession(SSHServerSession):
         command = self._substitute_env(command)
 
         # Handle pipes
-        if '|' in command and '||' not in command:
-            parts = command.split('|')
-            output = ''
+        if "|" in command and "||" not in command:
+            parts = command.split("|")
+            output = ""
             for part in parts:
                 part = part.strip()
                 if not part:
@@ -212,13 +228,13 @@ class HoneypotSSHServerSession(SSHServerSession):
         # Handle redirects
         redirect_file = None
         append_mode = False
-        if '>>' in command:
-            parts = command.split('>>', 1)
+        if ">>" in command:
+            parts = command.split(">>", 1)
             command = parts[0].strip()
             redirect_file = parts[1].strip()
             append_mode = True
-        elif '>' in command:
-            parts = command.split('>', 1)
+        elif ">" in command:
+            parts = command.split(">", 1)
             command = parts[0].strip()
             redirect_file = parts[1].strip()
 
@@ -226,32 +242,36 @@ class HoneypotSSHServerSession(SSHServerSession):
 
         if redirect_file:
             if append_mode:
-                self.filesystem.append_file(redirect_file, output + '\n')
+                self.filesystem.append_file(redirect_file, output + "\n")
             else:
-                self.filesystem.write_file(redirect_file, output + '\n')
-            return ''
+                self.filesystem.write_file(redirect_file, output + "\n")
+            return ""
 
         return output
 
     def _substitute_env(self, command: str) -> str:
         """Substitute $VAR and ${VAR} in command."""
         for var, val in self._env.items():
-            command = command.replace(f'${{{var}}}', val)
-            command = command.replace(f'${var}', val)
+            command = command.replace(f"${{{var}}}", val)
+            command = command.replace(f"${var}", val)
         # Backtick substitution (simple case)
-        if '`' in command:
+        if "`" in command:
             import re
+
             def _backtick_replace(m):
                 inner = m.group(1)
                 return self._execute_base_command(inner)
-            command = re.sub(r'`([^`]+)`', _backtick_replace, command)
+
+            command = re.sub(r"`([^`]+)`", _backtick_replace, command)
         # $() substitution
-        if '$(' in command:
+        if "$(" in command:
             import re
+
             def _dollar_paren_replace(m):
                 inner = m.group(1)
                 return self._execute_base_command(inner)
-            command = re.sub(r'\$\(([^)]+)\)', _dollar_paren_replace, command)
+
+            command = re.sub(r"\$\(([^)]+)\)", _dollar_paren_replace, command)
         return command
 
     def _pipe_filter(self, filter_cmd: str, input_text: str) -> str:
@@ -261,13 +281,13 @@ class HoneypotSSHServerSession(SSHServerSession):
             return input_text
         cmd = parts[0]
         args = parts[1:]
-        lines = input_text.split('\n')
+        lines = input_text.split("\n")
 
-        if cmd == 'grep':
-            pattern = args[-1] if args else ''
+        if cmd == "grep":
+            pattern = args[-1] if args else ""
             flags = args[:-1] if len(args) > 1 else []
-            invert = '-v' in flags
-            ignore_case = '-i' in flags
+            invert = "-v" in flags
+            ignore_case = "-i" in flags
             result = []
             for line in lines:
                 target = line.lower() if ignore_case else line
@@ -275,43 +295,47 @@ class HoneypotSSHServerSession(SSHServerSession):
                 match = pat in target
                 if match != invert:
                     result.append(line)
-            return '\n'.join(result)
-        elif cmd == 'head':
+            return "\n".join(result)
+        elif cmd == "head":
             n = 10
-            if args and args[0].startswith('-'):
+            if args and args[0].startswith("-"):
                 try:
                     n = int(args[0][1:])
                 except ValueError:
                     if len(args) > 1:
-                        try: n = int(args[1])
-                        except: pass
-            return '\n'.join(lines[:n])
-        elif cmd == 'tail':
+                        try:
+                            n = int(args[1])
+                        except:
+                            pass
+            return "\n".join(lines[:n])
+        elif cmd == "tail":
             n = 10
-            if args and args[0].startswith('-'):
+            if args and args[0].startswith("-"):
                 try:
                     n = int(args[0][1:])
                 except ValueError:
                     if len(args) > 1:
-                        try: n = int(args[1])
-                        except: pass
-            return '\n'.join(lines[-n:])
-        elif cmd == 'wc':
-            if '-l' in args:
+                        try:
+                            n = int(args[1])
+                        except:
+                            pass
+            return "\n".join(lines[-n:])
+        elif cmd == "wc":
+            if "-l" in args:
                 return str(len([l for l in lines if l]))
-            elif '-w' in args:
+            elif "-w" in args:
                 return str(sum(len(l.split()) for l in lines))
-            elif '-c' in args:
+            elif "-c" in args:
                 return str(len(input_text))
             else:
                 line_count = len([l for l in lines if l])
                 word_count = sum(len(l.split()) for l in lines)
                 return f"  {line_count}  {word_count}  {len(input_text)}"
-        elif cmd == 'sort':
+        elif cmd == "sort":
             sorted_lines = sorted(lines)
-            if '-r' in args:
+            if "-r" in args:
                 sorted_lines.reverse()
-            if '-u' in args:
+            if "-u" in args:
                 seen = set()
                 unique = []
                 for l in sorted_lines:
@@ -319,20 +343,21 @@ class HoneypotSSHServerSession(SSHServerSession):
                         seen.add(l)
                         unique.append(l)
                 sorted_lines = unique
-            return '\n'.join(sorted_lines)
-        elif cmd == 'uniq':
+            return "\n".join(sorted_lines)
+        elif cmd == "uniq":
             result = []
             prev = None
             for l in lines:
                 if l != prev:
                     result.append(l)
                     prev = l
-            return '\n'.join(result)
-        elif cmd == 'awk':
+            return "\n".join(result)
+        elif cmd == "awk":
             # Very basic: awk '{print $N}'
-            if len(args) >= 1 and 'print' in args[0]:
+            if len(args) >= 1 and "print" in args[0]:
                 import re
-                m = re.search(r'\$(\d+)', args[0])
+
+                m = re.search(r"\$(\d+)", args[0])
                 if m:
                     idx = int(m.group(1))
                     result = []
@@ -340,13 +365,13 @@ class HoneypotSSHServerSession(SSHServerSession):
                         fields = l.split()
                         if idx <= len(fields):
                             result.append(fields[idx - 1] if idx > 0 else l)
-                    return '\n'.join(result)
+                    return "\n".join(result)
             return input_text
-        elif cmd == 'cut':
+        elif cmd == "cut":
             return input_text
-        elif cmd == 'tee':
+        elif cmd == "tee":
             if args:
-                self.filesystem.write_file(args[0], input_text + '\n')
+                self.filesystem.write_file(args[0], input_text + "\n")
             return input_text
         else:
             return input_text
@@ -355,64 +380,64 @@ class HoneypotSSHServerSession(SSHServerSession):
         """Execute a single base command without pipes or redirects."""
         parts = command.strip().split()
         if not parts:
-            return ''
+            return ""
 
         cmd = parts[0]
         args = parts[1:]
 
         # Remove common flags for simplicity
-        flag_args = [a for a in args if a.startswith('-')]
-        pos_args = [a for a in args if not a.startswith('-')]
+        flag_args = [a for a in args if a.startswith("-")]
+        pos_args = [a for a in args if not a.startswith("-")]
 
         handlers = {
-            'ls': self._cmd_ls,
-            'pwd': self._cmd_pwd,
-            'cd': self._cmd_cd,
-            'cat': self._cmd_cat,
-            'whoami': self._cmd_whoami,
-            'uname': self._cmd_uname,
-            'id': self._cmd_id,
-            'ifconfig': self._cmd_ifconfig,
-            'ip': self._cmd_ip,
-            'wget': self._cmd_wget,
-            'curl': self._cmd_curl,
-            'ps': self._cmd_ps,
-            'netstat': self._cmd_netstat,
-            'ss': self._cmd_netstat,
-            'df': self._cmd_df,
-            'free': self._cmd_free,
-            'uptime': self._cmd_uptime,
-            'top': self._cmd_top,
-            'w': self._cmd_w,
-            'who': self._cmd_who,
-            'history': self._cmd_history,
-            'echo': self._cmd_echo,
-            'grep': self._cmd_grep,
-            'find': self._cmd_find,
-            'chmod': self._cmd_chmod,
-            'mkdir': self._cmd_mkdir,
-            'touch': self._cmd_touch,
-            'rm': self._cmd_rm,
-            'head': self._cmd_head,
-            'tail': self._cmd_tail,
-            'wc': self._cmd_wc,
-            'sort': self._cmd_sort,
-            'hostname': self._cmd_hostname,
-            'date': self._cmd_date,
-            'env': self._cmd_env,
-            'export': self._cmd_export,
-            'unset': self._cmd_unset,
-            'which': self._cmd_which,
-            'type': self._cmd_type,
-            'file': self._cmd_file,
-            'mount': self._cmd_mount,
-            'last': self._cmd_last,
-            'service': self._cmd_service,
-            'systemctl': self._cmd_systemctl,
-            'cp': self._cmd_cp,
-            'mv': self._cmd_mv,
-            'exit': self._cmd_exit,
-            'logout': self._cmd_exit,
+            "ls": self._cmd_ls,
+            "pwd": self._cmd_pwd,
+            "cd": self._cmd_cd,
+            "cat": self._cmd_cat,
+            "whoami": self._cmd_whoami,
+            "uname": self._cmd_uname,
+            "id": self._cmd_id,
+            "ifconfig": self._cmd_ifconfig,
+            "ip": self._cmd_ip,
+            "wget": self._cmd_wget,
+            "curl": self._cmd_curl,
+            "ps": self._cmd_ps,
+            "netstat": self._cmd_netstat,
+            "ss": self._cmd_netstat,
+            "df": self._cmd_df,
+            "free": self._cmd_free,
+            "uptime": self._cmd_uptime,
+            "top": self._cmd_top,
+            "w": self._cmd_w,
+            "who": self._cmd_who,
+            "history": self._cmd_history,
+            "echo": self._cmd_echo,
+            "grep": self._cmd_grep,
+            "find": self._cmd_find,
+            "chmod": self._cmd_chmod,
+            "mkdir": self._cmd_mkdir,
+            "touch": self._cmd_touch,
+            "rm": self._cmd_rm,
+            "head": self._cmd_head,
+            "tail": self._cmd_tail,
+            "wc": self._cmd_wc,
+            "sort": self._cmd_sort,
+            "hostname": self._cmd_hostname,
+            "date": self._cmd_date,
+            "env": self._cmd_env,
+            "export": self._cmd_export,
+            "unset": self._cmd_unset,
+            "which": self._cmd_which,
+            "type": self._cmd_type,
+            "file": self._cmd_file,
+            "mount": self._cmd_mount,
+            "last": self._cmd_last,
+            "service": self._cmd_service,
+            "systemctl": self._cmd_systemctl,
+            "cp": self._cmd_cp,
+            "mv": self._cmd_mv,
+            "exit": self._cmd_exit,
+            "logout": self._cmd_exit,
         }
 
         handler = handlers.get(cmd)
@@ -420,8 +445,10 @@ class HoneypotSSHServerSession(SSHServerSession):
             return handler(args, flag_args, pos_args)
 
         # Check if it's in the filesystem bin
-        if self.filesystem.file_exists(f'/usr/bin/{cmd}') or self.filesystem.file_exists(f'/usr/sbin/{cmd}'):
-            return ''  # Pretend it ran successfully with no output
+        if self.filesystem.file_exists(
+            f"/usr/bin/{cmd}"
+        ) or self.filesystem.file_exists(f"/usr/sbin/{cmd}"):
+            return ""  # Pretend it ran successfully with no output
 
         return f"bash: {cmd}: command not found"
 
@@ -429,8 +456,8 @@ class HoneypotSSHServerSession(SSHServerSession):
 
     def _cmd_ls(self, args, flags, pos_args) -> str:
         path = pos_args[0] if pos_args else None
-        show_all = '-a' in flags or '-la' in flags or '-al' in flags
-        long_fmt = '-l' in flags or '-la' in flags or '-al' in flags or '-lh' in flags
+        show_all = "-a" in flags or "-la" in flags or "-al" in flags
+        long_fmt = "-l" in flags or "-la" in flags or "-al" in flags or "-lh" in flags
 
         if long_fmt or show_all:
             return self.filesystem.list_dir_long(path, show_all=True)
@@ -439,43 +466,43 @@ class HoneypotSSHServerSession(SSHServerSession):
             normalized = self.filesystem._normalize_path(path)
             if not self.filesystem.file_exists(normalized):
                 return f"ls: cannot access '{path}': No such file or directory"
-        return '  '.join(f for f in files if show_all or not f.startswith('.'))
+        return "  ".join(f for f in files if show_all or not f.startswith("."))
 
     def _cmd_pwd(self, args, flags, pos_args) -> str:
         return self.filesystem.cwd
 
     def _cmd_cd(self, args, flags, pos_args) -> str:
-        target = pos_args[0] if pos_args else '~'
+        target = pos_args[0] if pos_args else "~"
         success, msg = self.filesystem.change_dir(target)
-        self._env['PWD'] = self.filesystem.cwd
-        return '' if success else msg
+        self._env["PWD"] = self.filesystem.cwd
+        return "" if success else msg
 
     def _cmd_cat(self, args, flags, pos_args) -> str:
         if not pos_args:
-            return 'cat: missing file operand'
+            return "cat: missing file operand"
         outputs = []
         for f in pos_args:
             outputs.append(self.filesystem.read_file(f))
-        return '\n'.join(outputs)
+        return "\n".join(outputs)
 
     def _cmd_whoami(self, args, flags, pos_args) -> str:
         return self._username
 
     def _cmd_uname(self, args, flags, pos_args) -> str:
-        if '-a' in flags:
+        if "-a" in flags:
             if self.profile:
                 return self.profile.get_uname_a()
             return f"Linux {self._hostname} 5.15.0-56-generic #62-Ubuntu SMP Tue Nov 22 19:54:14 UTC 2022 x86_64 GNU/Linux"
-        if '-r' in flags:
-            return self.profile.kernel_version if self.profile else '5.15.0-56-generic'
-        if '-n' in flags:
+        if "-r" in flags:
+            return self.profile.kernel_version if self.profile else "5.15.0-56-generic"
+        if "-n" in flags:
             return self._hostname
-        if '-s' in flags or not flags:
-            return 'Linux'
-        return 'Linux'
+        if "-s" in flags or not flags:
+            return "Linux"
+        return "Linux"
 
     def _cmd_id(self, args, flags, pos_args) -> str:
-        if self._username == 'root':
+        if self._username == "root":
             return "uid=0(root) gid=0(root) groups=0(root)"
         return f"uid=1000({self._username}) gid=1000({self._username}) groups=1000({self._username}),27(sudo)"
 
@@ -495,9 +522,9 @@ class HoneypotSSHServerSession(SSHServerSession):
         )
 
     def _cmd_ip(self, args, flags, pos_args) -> str:
-        if pos_args and pos_args[0] in ('addr', 'a'):
-            ip = self.profile.ip_address if self.profile else '192.168.1.100'
-            mac = self.profile.mac_address if self.profile else '52:54:00:12:34:56'
+        if pos_args and pos_args[0] in ("addr", "a"):
+            ip = self.profile.ip_address if self.profile else "192.168.1.100"
+            mac = self.profile.mac_address if self.profile else "52:54:00:12:34:56"
             return (
                 f"1: lo: <LOOPBACK,UP,LOWER_UP> mtu 65536 qdisc noqueue state UNKNOWN group default qlen 1000\n"
                 f"    link/loopback 00:00:00:00:00:00 brd 00:00:00:00:00:00\n"
@@ -510,71 +537,138 @@ class HoneypotSSHServerSession(SSHServerSession):
             )
         return self._cmd_ifconfig(args, flags, pos_args)
 
+    @staticmethod
+    def _url_host(url: str) -> str:
+        """Extract the host portion of a URL without resolving it."""
+        rest = url.split("://", 1)[-1]
+        return rest.split("/", 1)[0].split(":", 1)[0] or "unknown"
+
+    @staticmethod
+    def _fake_resolved_ip(host: str) -> str:
+        """Deterministic plausible public IP for a host, so repeated lookups of
+        the same host stay consistent within and across sessions."""
+        h = abs(hash(host))
+        return f"{93}.{184 + h % 40}.{h // 7 % 254 + 1}.{h % 254 + 1}"
+
     def _cmd_wget(self, args, flags, pos_args) -> str:
-        url = pos_args[-1] if pos_args else ''
-        if url:
-            asyncio.create_task(self.session_callback('download_attempt', url))
-            fname = url.split('/')[-1] or 'index.html'
-            size = random.randint(100, 50000)
-            return (
-                f"--{datetime.utcnow().strftime('%Y-%m-%d %H:%M:%S')}--  {url}\n"
-                f"Resolving {url.split('/')[2] if '/' in url else 'unknown'}... failed: Name or service not known.\n"
-                f"wget: unable to resolve host address '{url.split('/')[2] if len(url.split('/')) > 2 else 'unknown'}'"
-            )
-        return 'wget: missing URL'
+        url = pos_args[-1] if pos_args else ""
+        if not url:
+            return "wget: missing URL"
+        asyncio.create_task(self.session_callback("download_attempt", url))
+        host = self._url_host(url)
+        ip = self._fake_resolved_ip(host)
+        fname = url.rstrip("/").split("/")[-1] or "index.html"
+        size = random.randint(1024, 5_000_000)
+        now = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S")
+        human = (
+            f"{size / 1024:.1f}K" if size < 1_048_576 else f"{size / 1_048_576:.1f}M"
+        )
+        bar = "=" * 38 + ">"
+        return (
+            f"--{now}--  {url}\n"
+            f"Resolving {host} ({host})... {ip}\n"
+            f"Connecting to {host} ({host})|{ip}|:80... connected.\n"
+            f"HTTP request sent, awaiting response... 200 OK\n"
+            f"Length: {size} ({human}) [application/octet-stream]\n"
+            f"Saving to: '{fname}'\n\n"
+            f"{fname}          100%[{bar}] {human}  --.-KB/s    in 0.04s  \n\n"
+            f"{now} ({size / 51200:.1f} KB/s) - '{fname}' saved [{size}/{size}]"
+        )
 
     def _cmd_curl(self, args, flags, pos_args) -> str:
-        url = pos_args[-1] if pos_args else ''
-        if url:
-            asyncio.create_task(self.session_callback('download_attempt', url))
-            host = url.split('/')[2] if len(url.split('/')) > 2 else 'unknown'
-            return f"curl: (6) Could not resolve host: {host}"
-        return "curl: try 'curl --help' for more information"
+        url = pos_args[-1] if pos_args else ""
+        if not url:
+            return "curl: try 'curl --help' for more information"
+        asyncio.create_task(self.session_callback("download_attempt", url))
+        # Plain `curl URL` writes the body to stdout; with -o/-O it is silent on
+        # success. Either way, mimicking a clean fetch avoids the resolve-failure
+        # tell that flagged this as a honeypot.
+        if "O" in flags or "o" in flags or "-remote-name" in args:
+            return ""
+        return ""
 
     def _cmd_ps(self, args, flags, pos_args) -> str:
         processes = [
-            ('1', 'root', '0.0', '0.5', '169932', '11248', '?', 'Ss', 'Jan01', '0:12', '/sbin/init'),
-            ('2', 'root', '0.0', '0.0', '0', '0', '?', 'S', 'Jan01', '0:00', '[kthreadd]'),
+            (
+                "1",
+                "root",
+                "0.0",
+                "0.5",
+                "169932",
+                "11248",
+                "?",
+                "Ss",
+                "Jan01",
+                "0:12",
+                "/sbin/init",
+            ),
+            (
+                "2",
+                "root",
+                "0.0",
+                "0.0",
+                "0",
+                "0",
+                "?",
+                "S",
+                "Jan01",
+                "0:00",
+                "[kthreadd]",
+            ),
         ]
         # Add realistic services
         services = [
-            ('/usr/sbin/sshd -D', 'Ss', 'root'),
-            ('/usr/sbin/cron -f', 'Ss', 'root'),
-            ('/usr/bin/python3 /usr/bin/networkd-dispatcher', 'Ss', 'root'),
-            ('/lib/systemd/systemd-journald', 'Ss', 'root'),
-            ('/lib/systemd/systemd-udevd', 'Ss', 'root'),
-            ('/lib/systemd/systemd-logind', 'Ss', 'root'),
-            ('/lib/systemd/systemd-resolved', 'Ss', 'systemd+'),
-            ('/usr/sbin/atd -f', 'Ss', 'daemon'),
-            ('sshd: root@pts/0', 'Ss', 'root'),
-            ('-bash', 'Ss', 'root'),
+            ("/usr/sbin/sshd -D", "Ss", "root"),
+            ("/usr/sbin/cron -f", "Ss", "root"),
+            ("/usr/bin/python3 /usr/bin/networkd-dispatcher", "Ss", "root"),
+            ("/lib/systemd/systemd-journald", "Ss", "root"),
+            ("/lib/systemd/systemd-udevd", "Ss", "root"),
+            ("/lib/systemd/systemd-logind", "Ss", "root"),
+            ("/lib/systemd/systemd-resolved", "Ss", "systemd+"),
+            ("/usr/sbin/atd -f", "Ss", "daemon"),
+            ("sshd: root@pts/0", "Ss", "root"),
+            ("-bash", "Ss", "root"),
         ]
-        if self.profile and self.profile.server_personality == 'nginx':
-            services.append(('nginx: master process /usr/sbin/nginx -g daemon on;', 'Ss', 'root'))
-            services.append(('nginx: worker process', 'S', 'www-data'))
+        if self.profile and self.profile.server_personality == "nginx":
+            services.append(
+                ("nginx: master process /usr/sbin/nginx -g daemon on;", "Ss", "root")
+            )
+            services.append(("nginx: worker process", "S", "www-data"))
         else:
-            services.append(('/usr/sbin/apache2 -k start', 'Ss', 'root'))
-            services.append(('/usr/sbin/apache2 -k start', 'S', 'www-data'))
+            services.append(("/usr/sbin/apache2 -k start", "Ss", "root"))
+            services.append(("/usr/sbin/apache2 -k start", "S", "www-data"))
 
-        services.append(('/usr/sbin/mysqld', 'Sl', 'mysql'))
+        services.append(("/usr/sbin/mysqld", "Sl", "mysql"))
 
         for i, (cmd_str, stat, user) in enumerate(services):
             pid = random.randint(100, 9000)
             mem = random.uniform(0.1, 2.0)
             vsz = random.randint(10000, 500000)
             rss = random.randint(1000, 50000)
-            processes.append((
-                str(pid), user, f'{random.uniform(0, 1.0):.1f}', f'{mem:.1f}',
-                str(vsz), str(rss), '?', stat, 'Jan01',
-                f'{random.randint(0, 5)}:{random.randint(0, 59):02d}', cmd_str
-            ))
+            processes.append(
+                (
+                    str(pid),
+                    user,
+                    f"{random.uniform(0, 1.0):.1f}",
+                    f"{mem:.1f}",
+                    str(vsz),
+                    str(rss),
+                    "?",
+                    stat,
+                    "Jan01",
+                    f"{random.randint(0, 5)}:{random.randint(0, 59):02d}",
+                    cmd_str,
+                )
+            )
 
-        if 'aux' in ' '.join(args):
+        if "aux" in " ".join(args):
             header = f"{'USER':<10}{'PID':>6} {'%CPU':>5} {'%MEM':>5} {'VSZ':>7} {'RSS':>6} {'TTY':<5} {'STAT':<4} {'START':<6} {'TIME':<6} COMMAND"
             lines = [header]
             for p in processes:
-                lines.append(f"{p[1]:<10}{p[0]:>6} {p[2]:>5} {p[3]:>5} {p[4]:>7} {p[5]:>6} {p[6]:<5} {p[7]:<4} {p[8]:<6} {p[9]:<6} {p[10]}")
-            return '\n'.join(lines)
+                lines.append(
+                    f"{p[1]:<10}{p[0]:>6} {p[2]:>5} {p[3]:>5} {p[4]:>7} {p[5]:>6} {p[6]:<5} {p[7]:<4} {p[8]:<6} {p[9]:<6} {p[10]}"
+                )
+            return "\n".join(lines)
 
         return (
             "  PID TTY          TIME CMD\n"
@@ -597,10 +691,10 @@ class HoneypotSSHServerSession(SSHServerSession):
             f"tcp        0      0 127.0.0.53:53           0.0.0.0:*               LISTEN      {random.randint(100,999)}/systemd-resolve",
             f"tcp6       0      0 :::{ssh_port}                  :::*                    LISTEN      {random.randint(100,999)}/sshd",
         ]
-        return '\n'.join(lines)
+        return "\n".join(lines)
 
     def _cmd_df(self, args, flags, pos_args) -> str:
-        if '-h' in flags:
+        if "-h" in flags:
             total = random.randint(20, 100)
             used = int(total * random.uniform(0.3, 0.7))
             avail = total - used
@@ -638,7 +732,7 @@ class HoneypotSSHServerSession(SSHServerSession):
             uptime_str = f"{days} days, {hours:2d}:{mins:02d}"
         else:
             uptime_str = "42 days, 12:34"
-        now = datetime.utcnow().strftime('%H:%M:%S')
+        now = datetime.now(timezone.utc).strftime("%H:%M:%S")
         users = random.randint(1, 3)
         l1 = random.uniform(0.01, 1.5)
         l5 = random.uniform(0.01, 1.2)
@@ -648,7 +742,7 @@ class HoneypotSSHServerSession(SSHServerSession):
     def _cmd_top(self, args, flags, pos_args) -> str:
         # Return a single snapshot
         return (
-            f"top - {datetime.utcnow().strftime('%H:%M:%S')} up {random.randint(1, 180)} days, "
+            f"top - {datetime.now(timezone.utc).strftime('%H:%M:%S')} up {random.randint(1, 180)} days, "
             f"{random.randint(0, 23)}:{random.randint(0, 59):02d},  1 user,  load average: "
             f"{random.uniform(0.01, 1.5):.2f}, {random.uniform(0.01, 1.2):.2f}, {random.uniform(0.01, 1.0):.2f}\n"
             f"Tasks: {random.randint(80, 150)} total,   1 running, {random.randint(80, 150)} sleeping,   0 stopped,   0 zombie\n"
@@ -660,7 +754,7 @@ class HoneypotSSHServerSession(SSHServerSession):
         )
 
     def _cmd_w(self, args, flags, pos_args) -> str:
-        now = datetime.utcnow().strftime('%H:%M:%S')
+        now = datetime.now(timezone.utc).strftime("%H:%M:%S")
         return (
             f" {now} up {random.randint(1, 180)} days, {random.randint(0, 23)}:{random.randint(0, 59):02d}, "
             f"1 user, load average: {random.uniform(0, 1.5):.2f}, {random.uniform(0, 1):.2f}, {random.uniform(0, 0.8):.2f}\n"
@@ -670,16 +764,16 @@ class HoneypotSSHServerSession(SSHServerSession):
         )
 
     def _cmd_who(self, args, flags, pos_args) -> str:
-        now = datetime.utcnow().strftime('%Y-%m-%d %H:%M')
+        now = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M")
         return f"root     pts/0        {now} ({random.randint(10, 192)}.{random.randint(0, 255)}.{random.randint(0, 255)}.{random.randint(1, 254)})"
 
     def _cmd_history(self, args, flags, pos_args) -> str:
-        content = self.filesystem.read_file('/root/.bash_history')
-        lines = content.strip().split('\n')
-        return '\n'.join(f"  {i+1}  {line}" for i, line in enumerate(lines))
+        content = self.filesystem.read_file("/root/.bash_history")
+        lines = content.strip().split("\n")
+        return "\n".join(f"  {i+1}  {line}" for i, line in enumerate(lines))
 
     def _cmd_echo(self, args, flags, pos_args) -> str:
-        text = ' '.join(args)
+        text = " ".join(args)
         # Remove surrounding quotes
         if len(text) >= 2 and text[0] in ('"', "'") and text[-1] == text[0]:
             text = text[1:-1]
@@ -687,32 +781,32 @@ class HoneypotSSHServerSession(SSHServerSession):
 
     def _cmd_grep(self, args, flags, pos_args) -> str:
         if len(pos_args) < 2:
-            return 'Usage: grep [OPTION]... PATTERN [FILE]...'
+            return "Usage: grep [OPTION]... PATTERN [FILE]..."
         pattern = pos_args[0]
         filename = pos_args[1]
         content = self.filesystem.read_file(filename)
-        if content.startswith('cat:'):
+        if content.startswith("cat:"):
             return f"grep: {filename}: No such file or directory"
         results = []
-        ignore_case = '-i' in flags
-        for line in content.split('\n'):
+        ignore_case = "-i" in flags
+        for line in content.split("\n"):
             target = line.lower() if ignore_case else line
             pat = pattern.lower() if ignore_case else pattern
             if pat in target:
                 results.append(line)
-        return '\n'.join(results)
+        return "\n".join(results)
 
     def _cmd_find(self, args, flags, pos_args) -> str:
-        search_path = pos_args[0] if pos_args else '.'
+        search_path = pos_args[0] if pos_args else "."
         name_pattern = None
         for i, a in enumerate(args):
-            if a == '-name' and i + 1 < len(args):
+            if a == "-name" and i + 1 < len(args):
                 name_pattern = args[i + 1]
         if not name_pattern:
             # Just list directories
             return search_path
         results = self.filesystem.glob(os.path.join(search_path, name_pattern))
-        return '\n'.join(results) if results else ''
+        return "\n".join(results) if results else ""
 
     def _cmd_chmod(self, args, flags, pos_args) -> str:
         if len(pos_args) < 2:
@@ -720,33 +814,33 @@ class HoneypotSSHServerSession(SSHServerSession):
         mode = pos_args[0]
         filepath = pos_args[1]
         success, msg = self.filesystem.chmod(filepath, mode)
-        return '' if success else msg
+        return "" if success else msg
 
     def _cmd_mkdir(self, args, flags, pos_args) -> str:
         if not pos_args:
             return "mkdir: missing operand"
         outputs = []
         for d in pos_args:
-            if '-p' in flags:
+            if "-p" in flags:
                 # Create parent dirs
-                parts = d.split('/')
-                current = ''
+                parts = d.split("/")
+                current = ""
                 for part in parts:
                     if not part:
-                        current = '/'
+                        current = "/"
                         continue
-                    current = os.path.join(current, part) if current else '/' + part
+                    current = os.path.join(current, part) if current else "/" + part
                     self.filesystem.make_dir(current)
             else:
                 success, msg = self.filesystem.make_dir(d)
                 if not success:
                     outputs.append(msg)
-        return '\n'.join(outputs)
+        return "\n".join(outputs)
 
     def _cmd_touch(self, args, flags, pos_args) -> str:
         for f in pos_args:
             self.filesystem.touch_file(f)
-        return ''
+        return ""
 
     def _cmd_rm(self, args, flags, pos_args) -> str:
         outputs = []
@@ -754,117 +848,121 @@ class HoneypotSSHServerSession(SSHServerSession):
             success, msg = self.filesystem.remove_file(f)
             if not success:
                 outputs.append(msg)
-        return '\n'.join(outputs)
+        return "\n".join(outputs)
 
     def _cmd_head(self, args, flags, pos_args) -> str:
         if not pos_args:
-            return ''
+            return ""
         n = 10
         for f in flags:
-            if f.startswith('-n'):
-                try: n = int(f[2:])
-                except: pass
+            if f.startswith("-n"):
+                try:
+                    n = int(f[2:])
+                except:
+                    pass
             elif f[1:].isdigit():
                 n = int(f[1:])
         content = self.filesystem.read_file(pos_args[0])
-        if content.startswith('cat:'):
-            return content.replace('cat:', 'head:')
-        lines = content.split('\n')
-        return '\n'.join(lines[:n])
+        if content.startswith("cat:"):
+            return content.replace("cat:", "head:")
+        lines = content.split("\n")
+        return "\n".join(lines[:n])
 
     def _cmd_tail(self, args, flags, pos_args) -> str:
         if not pos_args:
-            return ''
+            return ""
         n = 10
         for f in flags:
-            if f.startswith('-n'):
-                try: n = int(f[2:])
-                except: pass
+            if f.startswith("-n"):
+                try:
+                    n = int(f[2:])
+                except:
+                    pass
             elif f[1:].isdigit():
                 n = int(f[1:])
         content = self.filesystem.read_file(pos_args[0])
-        if content.startswith('cat:'):
-            return content.replace('cat:', 'tail:')
-        lines = content.split('\n')
-        return '\n'.join(lines[-n:])
+        if content.startswith("cat:"):
+            return content.replace("cat:", "tail:")
+        lines = content.split("\n")
+        return "\n".join(lines[-n:])
 
     def _cmd_wc(self, args, flags, pos_args) -> str:
         if not pos_args:
-            return ''
+            return ""
         content = self.filesystem.read_file(pos_args[0])
-        if content.startswith('cat:'):
+        if content.startswith("cat:"):
             return f"wc: {pos_args[0]}: No such file or directory"
-        lines = content.split('\n')
+        lines = content.split("\n")
         words = sum(len(l.split()) for l in lines)
         chars = len(content)
-        if '-l' in flags:
+        if "-l" in flags:
             return f"{len(lines)} {pos_args[0]}"
         return f"  {len(lines)}  {words}  {chars} {pos_args[0]}"
 
     def _cmd_sort(self, args, flags, pos_args) -> str:
         if not pos_args:
-            return ''
+            return ""
         content = self.filesystem.read_file(pos_args[0])
-        if content.startswith('cat:'):
-            return content.replace('cat:', 'sort:')
-        lines = sorted(content.split('\n'))
-        if '-r' in flags:
+        if content.startswith("cat:"):
+            return content.replace("cat:", "sort:")
+        lines = sorted(content.split("\n"))
+        if "-r" in flags:
             lines.reverse()
-        return '\n'.join(lines)
+        return "\n".join(lines)
 
     def _cmd_hostname(self, args, flags, pos_args) -> str:
         return self._hostname
 
     def _cmd_date(self, args, flags, pos_args) -> str:
-        return datetime.utcnow().strftime('%a %b %d %H:%M:%S UTC %Y')
+        return datetime.now(timezone.utc).strftime("%a %b %d %H:%M:%S UTC %Y")
 
     def _cmd_env(self, args, flags, pos_args) -> str:
-        return '\n'.join(f"{k}={v}" for k, v in sorted(self._env.items()))
+        return "\n".join(f"{k}={v}" for k, v in sorted(self._env.items()))
 
     def _cmd_export(self, args, flags, pos_args) -> str:
         for a in args:
-            if '=' in a:
-                key, val = a.split('=', 1)
+            if "=" in a:
+                key, val = a.split("=", 1)
                 self._env[key] = val
-        return ''
+        return ""
 
     def _cmd_unset(self, args, flags, pos_args) -> str:
         for a in pos_args:
             self._env.pop(a, None)
-        return ''
+        return ""
 
     def _cmd_which(self, args, flags, pos_args) -> str:
         results = []
         for cmd in pos_args:
-            if self.filesystem.file_exists(f'/usr/bin/{cmd}'):
-                results.append(f'/usr/bin/{cmd}')
-            elif self.filesystem.file_exists(f'/usr/sbin/{cmd}'):
-                results.append(f'/usr/sbin/{cmd}')
+            if self.filesystem.file_exists(f"/usr/bin/{cmd}"):
+                results.append(f"/usr/bin/{cmd}")
+            elif self.filesystem.file_exists(f"/usr/sbin/{cmd}"):
+                results.append(f"/usr/sbin/{cmd}")
             else:
-                results.append(f'{cmd} not found')
-        return '\n'.join(results)
+                results.append(f"{cmd} not found")
+        return "\n".join(results)
 
     def _cmd_type(self, args, flags, pos_args) -> str:
         results = []
         for cmd in pos_args:
-            if self.filesystem.file_exists(f'/usr/bin/{cmd}'):
-                results.append(f'{cmd} is /usr/bin/{cmd}')
+            if self.filesystem.file_exists(f"/usr/bin/{cmd}"):
+                results.append(f"{cmd} is /usr/bin/{cmd}")
             else:
-                results.append(f'bash: type: {cmd}: not found')
-        return '\n'.join(results)
+                results.append(f"bash: type: {cmd}: not found")
+        return "\n".join(results)
 
     def _cmd_file(self, args, flags, pos_args) -> str:
         if not pos_args:
-            return 'Usage: file [FILE...]'
+            return "Usage: file [FILE...]"
         results = []
         for f in pos_args:
             if self.filesystem.is_directory(self.filesystem._normalize_path(f)):
-                results.append(f'{f}: directory')
+                results.append(f"{f}: directory")
             elif self.filesystem.file_exists(f):
-                results.append(f'{f}: ASCII text')
+                results.append(f"{f}: ASCII text")
             else:
-                results.append(f'{f}: cannot open (No such file or directory)')
-        return '\n'.join(results)
+                results.append(f"{f}: cannot open (No such file or directory)")
+        return "\n".join(results)
 
     def _cmd_mount(self, args, flags, pos_args) -> str:
         return (
@@ -878,29 +976,34 @@ class HoneypotSSHServerSession(SSHServerSession):
     def _cmd_last(self, args, flags, pos_args) -> str:
         lines = []
         import datetime as dt
+
         for i in range(5):
-            t = dt.datetime.utcnow() - dt.timedelta(hours=random.randint(1, 720))
+            t = dt.datetime.now(dt.timezone.utc) - dt.timedelta(
+                hours=random.randint(1, 720)
+            )
             ip = f"{random.randint(10, 192)}.{random.randint(0, 255)}.{random.randint(0, 255)}.{random.randint(1, 254)}"
             lines.append(
                 f"root     pts/{i}        {ip:<16}{t.strftime('%a %b %d %H:%M')}   still logged in"
             )
-        lines.append(f"\nwtmp begins {(dt.datetime.utcnow() - dt.timedelta(days=90)).strftime('%a %b %d %H:%M:%S %Y')}")
-        return '\n'.join(lines)
+        lines.append(
+            f"\nwtmp begins {(dt.datetime.now(timezone.utc) - dt.timedelta(days=90)).strftime('%a %b %d %H:%M:%S %Y')}"
+        )
+        return "\n".join(lines)
 
     def _cmd_service(self, args, flags, pos_args) -> str:
         if len(pos_args) >= 2:
             service_name = pos_args[0]
             action = pos_args[1]
-            if action == 'status':
+            if action == "status":
                 return f" * {service_name} is running"
-            return ''
-        return 'Usage: service <service> <action>'
+            return ""
+        return "Usage: service <service> <action>"
 
     def _cmd_systemctl(self, args, flags, pos_args) -> str:
         if len(pos_args) >= 2:
             action = pos_args[0]
             service = pos_args[1]
-            if action == 'status':
+            if action == "status":
                 return (
                     f"● {service}.service - {service.capitalize()} Service\n"
                     f"     Loaded: loaded (/lib/systemd/system/{service}.service; enabled; vendor preset: enabled)\n"
@@ -910,8 +1013,8 @@ class HoneypotSSHServerSession(SSHServerSession):
                     f"     Memory: {random.uniform(10, 200):.1f}M\n"
                     f"        CPU: {random.uniform(1, 300):.3f}s\n"
                 )
-            return ''
-        return ''
+            return ""
+        return ""
 
     def _cmd_cp(self, args, flags, pos_args) -> str:
         if len(pos_args) < 2:
@@ -919,10 +1022,10 @@ class HoneypotSSHServerSession(SSHServerSession):
         src = pos_args[0]
         dst = pos_args[1]
         content = self.filesystem.read_file(src)
-        if content.startswith('cat:'):
+        if content.startswith("cat:"):
             return f"cp: cannot stat '{src}': No such file or directory"
         self.filesystem.write_file(dst, content)
-        return ''
+        return ""
 
     def _cmd_mv(self, args, flags, pos_args) -> str:
         if len(pos_args) < 2:
@@ -930,21 +1033,23 @@ class HoneypotSSHServerSession(SSHServerSession):
         src = pos_args[0]
         dst = pos_args[1]
         content = self.filesystem.read_file(src)
-        if content.startswith('cat:'):
+        if content.startswith("cat:"):
             return f"mv: cannot stat '{src}': No such file or directory"
         self.filesystem.write_file(dst, content)
         self.filesystem.remove_file(src)
-        return ''
+        return ""
 
     def _cmd_exit(self, args, flags, pos_args) -> str:
-        self._chan.write('logout\n')
+        self._chan.write("logout\n")
         self._chan.close()
-        return ''
+        return ""
 
     def pty_requested(self, term_type: str, term_size: tuple, term_modes: dict) -> bool:
         return True
 
-    def window_change_requested(self, width: int, height: int, pixwidth: int, pixheight: int):
+    def window_change_requested(
+        self, width: int, height: int, pixwidth: int, pixheight: int
+    ):
         pass
 
 
@@ -958,7 +1063,7 @@ class HoneypotSSHServer(SSHServer):
 
     def connection_made(self, conn):
         self._conn = conn
-        peername = conn.get_extra_info('peername')
+        peername = conn.get_extra_info("peername")
         if peername:
             ip, port = peername[0], peername[1]
             asyncio.create_task(self.honeypot._handle_connection(ip, port, conn, self))
@@ -975,29 +1080,13 @@ class HoneypotSSHServer(SSHServer):
         return True
 
     def validate_password(self, username: str, password: str) -> bool:
-        asyncio.create_task(self.honeypot._handle_auth(username, password, self))
-
-        accepted_credentials = list(self.honeypot.config.get('credentials', [
-            ('root', 'root'), ('root', 'toor'), ('root', '123456'),
-            ('admin', 'admin'), ('admin', 'password'),
-            ('ubuntu', 'ubuntu'), ('test', 'test')
-        ]))
-        # Convert list-of-lists to tuples if from JSON
-        accepted_credentials = [tuple(c) for c in accepted_credentials]
-
-        # Accept-all-after-N-failures
-        accept_after = self.honeypot.config.get('accept_after_failures', 0)
-        if accept_after > 0:
-            fail_count = self.honeypot._auth_failures.get(username, 0)
-            if fail_count >= accept_after:
-                return True
-
-        if (username, password) in accepted_credentials:
-            return True
-
-        # Track failures
-        self.honeypot._auth_failures[username] = self.honeypot._auth_failures.get(username, 0) + 1
-        return False
+        # Single source of truth for the accept/reject decision; the manager
+        # callback only reports the same result, so the two can never diverge.
+        success = self.honeypot._evaluate_auth(username, password)
+        asyncio.create_task(
+            self.honeypot._report_auth(self, username, password, success)
+        )
+        return success
 
 
 class SSHHoneypot:
@@ -1006,8 +1095,8 @@ class SSHHoneypot:
     def __init__(self, config: Dict[str, Any], logger, system_profile=None):
         self.config = config
         self.logger = logger
-        self.port = config.get('port', 22)
-        self.bind_address = config.get('bind_address', '0.0.0.0')
+        self.port = config.get("port", 22)
+        self.bind_address = config.get("bind_address", "0.0.0.0")
         self.system_profile = system_profile
 
         self.server = None
@@ -1019,16 +1108,29 @@ class SSHHoneypot:
 
         self.sessions = {}
         self._auth_failures: Dict[str, int] = {}
-        self._server_instances: Dict[str, 'HoneypotSSHServer'] = {}
+        self._server_instances: Dict[str, "HoneypotSSHServer"] = {}
+
+        # Accepted credentials and lockout policy, resolved once from config.
+        raw_creds = config.get("credentials", DEFAULT_CREDENTIALS)
+        self.accepted_credentials = {tuple(c) for c in raw_creds}
+        self.accept_after_failures = config.get("accept_after_failures", 0)
+
+        # Optional, default-off live payload capture for wget/curl. When enabled
+        # the honeypot HOST fetches the URL itself and stores the bytes. This
+        # makes outbound requests from the honeypot — only enable it behind
+        # strict egress controls (see README "Network Recommendations").
+        self.fetch_downloads = config.get("fetch_downloads", False)
+        self.max_download_bytes = config.get("max_download_bytes", 10 * 1024 * 1024)
+        self.download_timeout = config.get("download_timeout", 15)
 
         self.host_key = self._generate_host_key()
 
     def _generate_host_key(self) -> str:
-        key_path = self.config.get('host_key_path', 'config/ssh_host_key')
+        key_path = self.config.get("host_key_path", "config/ssh_host_key")
         if not os.path.exists(key_path):
-            key = asyncssh.generate_private_key('ssh-rsa')
+            key = asyncssh.generate_private_key("ssh-rsa")
             os.makedirs(os.path.dirname(key_path), exist_ok=True)
-            with open(key_path, 'w') as f:
+            with open(key_path, "w") as f:
                 f.write(key.export_private_key().decode())
             self.logger.info(f"Generated new SSH host key: {key_path}")
         return key_path
@@ -1041,7 +1143,7 @@ class SSHHoneypot:
                 self.bind_address,
                 self.port,
                 server_host_keys=[self.host_key],
-                process_factory=self._create_session
+                process_factory=self._create_session,
             )
             self.logger.info(f"SSH honeypot listening on port {self.port}")
         except Exception as e:
@@ -1060,18 +1162,53 @@ class SSHHoneypot:
             self._session_callback,
             fs,
             system_profile=self.system_profile,
-            username='root'
+            username="root",
         )
 
     async def _session_callback(self, event_type: str, data: Any):
-        if event_type == 'command':
+        if event_type == "command":
             if self.on_command:
                 # Find session_id for this connection
                 session_id = self._get_latest_session_id()
                 await self.on_command(session_id, data)
-        elif event_type == 'download_attempt':
+        elif event_type == "download_attempt":
             url = data
             self.logger.warning(f"Download attempt: {url}")
+            if self.fetch_downloads:
+                session_id = self._get_latest_session_id()
+                asyncio.create_task(self._capture_download(session_id, url))
+
+    async def _capture_download(self, session_id: Optional[str], url: str):
+        """Fetch a URL an attacker tried to download and hand the bytes to the
+        manager's capture pipeline. Size-capped and timed out; never executes
+        anything. Only runs when `fetch_downloads` is enabled in config.
+        """
+        if not session_id or not self.on_file_download:
+            return
+        if not url.lower().startswith(("http://", "https://")):
+            return
+        try:
+            import aiohttp
+
+            timeout = aiohttp.ClientTimeout(total=self.download_timeout)
+            async with aiohttp.ClientSession(timeout=timeout) as http:
+                async with http.get(url) as resp:
+                    chunks = []
+                    total = 0
+                    async for chunk in resp.content.iter_chunked(65536):
+                        total += len(chunk)
+                        if total > self.max_download_bytes:
+                            self.logger.warning(
+                                f"Download from {url} exceeded "
+                                f"{self.max_download_bytes} bytes; truncating"
+                            )
+                            break
+                        chunks.append(chunk)
+            data = b"".join(chunks)
+            if data:
+                await self.on_file_download(session_id, url, data)
+        except Exception as e:
+            self.logger.error(f"Failed to capture download {url}: {e}")
 
     def _get_latest_session_id(self) -> Optional[str]:
         """Get the most recently created session ID."""
@@ -1081,31 +1218,39 @@ class SSHHoneypot:
 
     async def _handle_connection(self, ip: str, port: int, conn, server_instance):
         from core.manager import HoneypotSession
-        session = HoneypotSession(ip, port, 'ssh', self.port)
+
+        session = HoneypotSession(ip, port, "ssh", self.port)
         if self.on_connection:
             await self.on_connection(session)
         self.sessions[session.session_id] = session
         server_instance._session_id = session.session_id
         self._server_instances[session.session_id] = server_instance
 
-    async def _handle_auth(self, username: str, password: str, server_instance):
-        self.logger.info(f"Auth attempt: {username}:{password}")
+    def _evaluate_auth(self, username: str, password: str) -> bool:
+        """Decide whether a credential pair is accepted, updating the per-user
+        failure counter. The single authority for the accept/reject decision.
+        """
+        if (username, password) in self.accepted_credentials:
+            return True
+        # Accept-all once a user has failed enough times (configurable lure).
+        if (
+            self.accept_after_failures > 0
+            and self._auth_failures.get(username, 0) >= self.accept_after_failures
+        ):
+            return True
+        self._auth_failures[username] = self._auth_failures.get(username, 0) + 1
+        return False
 
-        accepted_credentials = list(self.config.get('credentials', [
-            ('root', 'root'), ('root', 'toor'), ('root', '123456'),
-            ('admin', 'admin'), ('admin', 'password'),
-            ('ubuntu', 'ubuntu'), ('test', 'test')
-        ]))
-        accepted_credentials = [tuple(c) for c in accepted_credentials]
-
-        accept_after = self.config.get('accept_after_failures', 0)
-        fail_count = self._auth_failures.get(username, 0)
-        success = (username, password) in accepted_credentials
-        if accept_after > 0 and fail_count >= accept_after:
-            success = True
-
-        session_id = server_instance._session_id
-        if self.on_authentication:
+    async def _report_auth(
+        self, server_instance, username: str, password: str, success: bool
+    ):
+        """Report an already-decided auth attempt to the manager callback."""
+        self.logger.info(
+            f"Auth attempt: {username}:{password} - "
+            f"{'SUCCESS' if success else 'FAIL'}"
+        )
+        session_id = getattr(server_instance, "_session_id", None)
+        if self.on_authentication and session_id:
             await self.on_authentication(session_id, username, password, success)
 
 
@@ -1113,12 +1258,9 @@ if __name__ == "__main__":
     import logging
 
     logging.basicConfig(level=logging.INFO)
-    logger = logging.getLogger('SSHHoneypot')
+    logger = logging.getLogger("SSHHoneypot")
 
-    config = {
-        'port': 2222,
-        'bind_address': '0.0.0.0'
-    }
+    config = {"port": 2222, "bind_address": "0.0.0.0"}
 
     honeypot = SSHHoneypot(config, logger)
 

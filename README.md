@@ -5,7 +5,7 @@
 
 <p align="center">
   <img src="https://img.shields.io/badge/python-3.9%2B-blue" alt="Python">
-  <img src="https://img.shields.io/badge/tests-147%20passed-brightgreen" alt="Tests">
+  <img src="https://img.shields.io/badge/tests-158%20passed-brightgreen" alt="Tests">
   <img src="https://img.shields.io/badge/license-MIT-green" alt="License">
   <img src="https://img.shields.io/badge/version-2.0.0-orange" alt="Version">
 </p>
@@ -162,8 +162,10 @@ The HTTP honeypot supports `apache`, `nginx`, and `iis` personalities. All heade
 ├── config/
 │   └── honeypot_config.json  # Main configuration
 │
-├── tests/                    # 146 tests (pytest)
-├── requirements.txt
+├── tests/                    # 158 tests (pytest)
+├── requirements.txt          # runtime dependencies
+├── requirements-dev.txt      # + test/lint tooling
+├── Dockerfile
 └── LICENSE
 ```
 
@@ -178,7 +180,12 @@ The HTTP honeypot supports `apache`, `nginx`, and `iis` personalities. All heade
 - Realistic `/proc` filesystem (cpuinfo, meminfo, uptime — all derived from SystemProfile)
 - `/etc/passwd` with 21 users, consistent `/etc/hostname`, `/etc/os-release`
 - `.bash_history` grows with attacker commands
-- Configurable credential acceptance with "accept after N failures" option
+- Configurable credential acceptance (`credentials` list) with an "accept after N failures" lure (`accept_after_failures`)
+- Optional live payload capture: with `fetch_downloads: true`, a `wget`/`curl`
+  for a URL makes the honeypot host fetch and store the file (SHA256-named, in
+  `data/malware/`), feeding the YARA/alerting pipeline. **Off by default** — it
+  makes outbound requests, so only enable it behind strict egress controls.
+  Bounded by `max_download_bytes` and `download_timeout`.
 
 ### HTTP Honeypot
 
@@ -215,13 +222,16 @@ Every session flows through:
 
 ```bash
 source .venv/bin/activate
-pip install pytest pytest-asyncio pytest-timeout
+pip install -r requirements-dev.txt
 python -m pytest tests/ -v
 ```
 
 ```
-147 passed
+158 passed
 ```
+
+CI runs the suite on Python 3.9–3.12 and checks formatting with `black` on every
+push and pull request (`.github/workflows/ci.yml`).
 
 | Test Suite             | Tests | Coverage Area                                    |
 |------------------------|-------|--------------------------------------------------|
@@ -232,11 +242,33 @@ python -m pytest tests/ -v
 | test_fake_filesystem.py| 25    | /proc, ls, globs, paths, file ops, content       |
 | test_http_honeypot.py  | 19    | Routes, cookies, headers, personalities          |
 | test_mysql_honeypot.py | 18    | Protocol, COM_PING, SHOW, errors, connection IDs |
+| test_rate_limiter.py   | 6     | Per-IP limits, global flood cap, reset           |
+| test_ssh_auth.py       | 5     | Credential acceptance, accept-after-failures     |
 | test_threat_analyzer.py| 15    | Pattern matching, classification, scoring        |
 
 ---
 
 ## Deployment
+
+### Docker
+
+```bash
+# Build
+docker build -t phantomtrap .
+
+# Run — map honeypot ports and keep the dashboard local.
+# The container runs as a non-root user; -p maps host ports without host root.
+docker run -d --name phantomtrap \
+  -p 22:22 \
+  -p 127.0.0.1:8080:8080 \
+  -v phantomtrap-data:/opt/phantomtrap/data \
+  phantomtrap
+```
+
+Captured sessions, malware, and signatures persist in the `phantomtrap-data`
+volume. For containment, run it on an isolated network and restrict egress (see
+Network Recommendations below) — this matters especially if you enable SSH
+download capture.
 
 ### Systemd (Production)
 

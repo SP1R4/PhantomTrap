@@ -1072,6 +1072,16 @@ class HoneypotSSHServer(SSHServer):
         if self._session_id and self.honeypot.on_session_end:
             asyncio.create_task(self.honeypot.on_session_end(self._session_id))
 
+    def session_requested(self):
+        """Return the interactive shell session for this connection.
+
+        asyncssh calls this (no args) when the client opens a session channel;
+        it must return an SSHServerSession. This is the supported hook — passing
+        the factory as process_factory/session_factory to create_server makes
+        asyncssh call it with channel arguments it cannot accept.
+        """
+        return self.honeypot._create_session()
+
     def begin_auth(self, username: str) -> bool:
         self._auth_username = username
         return True
@@ -1143,7 +1153,6 @@ class SSHHoneypot:
                 self.bind_address,
                 self.port,
                 server_host_keys=[self.host_key],
-                process_factory=self._create_session,
             )
             self.logger.info(f"SSH honeypot listening on port {self.port}")
         except Exception as e:

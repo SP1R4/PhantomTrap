@@ -16,6 +16,7 @@ from core.manager import HoneypotSession, AttackerType, ThreatLevel
 def analyzer(tmp_path):
     """Create a ThreatAnalyzer with a simple logger."""
     import logging
+
     logger = logging.getLogger("test_analyzer")
     logger.setLevel(logging.DEBUG)
     return ThreatAnalyzer(logger)
@@ -24,6 +25,7 @@ def analyzer(tmp_path):
 @pytest.fixture
 def make_session():
     """Factory for creating test sessions."""
+
     def _make(commands=None, malware=None, auth=False, tags=None):
         session = HoneypotSession("10.0.0.1", 12345, "ssh", 22)
         if commands:
@@ -38,10 +40,12 @@ def make_session():
         if tags:
             session.tags = tags
         return session
+
     return _make
 
 
 # --- Command analysis tests ---
+
 
 @pytest.mark.asyncio
 async def test_analyze_clean_command(analyzer):
@@ -97,6 +101,7 @@ async def test_analyze_netcat_reverse_shell(analyzer):
 
 # --- Attacker classification tests ---
 
+
 @pytest.mark.asyncio
 async def test_classify_automated_bot(analyzer, make_session):
     session = make_session(commands=["uname -a"])
@@ -114,7 +119,9 @@ async def test_classify_script_kiddie(analyzer, make_session):
 
 @pytest.mark.asyncio
 async def test_classify_professional_with_malware(analyzer, make_session):
-    session = make_session(commands=["whoami", "id", "cat /etc/passwd"], malware=["abc123"])
+    session = make_session(
+        commands=["whoami", "id", "cat /etc/passwd"], malware=["abc123"]
+    )
     result = await analyzer.classify_attacker(session)
     assert result == AttackerType.PROFESSIONAL
 
@@ -136,6 +143,7 @@ async def test_classify_professional_diverse(analyzer, make_session):
 
 
 # --- Threat scoring tests ---
+
 
 @pytest.mark.asyncio
 async def test_threat_score_zero(analyzer, make_session):

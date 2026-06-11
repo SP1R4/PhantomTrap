@@ -15,13 +15,14 @@ from datetime import datetime
 @dataclass
 class AttackerProfile:
     """Complete behavioral profile of an attacker."""
-    ip_address: str = ''
-    timing_class: str = 'unknown'  # 'automated', 'semi_automated', 'human', 'unknown'
+
+    ip_address: str = ""
+    timing_class: str = "unknown"  # 'automated', 'semi_automated', 'human', 'unknown'
     avg_inter_command_ms: float = 0.0
     timing_regularity: float = 0.0  # 0=irregular(human), 1=regular(bot)
-    command_ngram_hash: str = ''
-    credential_pattern: str = 'unknown'  # 'dictionary', 'spray', 'targeted', 'random'
-    tool_identification: str = 'unknown'
+    command_ngram_hash: str = ""
+    credential_pattern: str = "unknown"  # 'dictionary', 'spray', 'targeted', 'random'
+    tool_identification: str = "unknown"
     tool_confidence: float = 0.0
     session_count: int = 0
     services_targeted: List[str] = field(default_factory=list)
@@ -53,12 +54,12 @@ class BehavioralFingerprinter:
         Returns:
             Updated AttackerProfile
         """
-        ip = session_data.get('source_ip', 'unknown')
+        ip = session_data.get("source_ip", "unknown")
         profile = self._profiles.get(ip, AttackerProfile(ip_address=ip))
 
-        commands = session_data.get('commands_executed', [])
-        credentials = session_data.get('credentials_attempted', [])
-        service = session_data.get('target_service', '')
+        commands = session_data.get("commands_executed", [])
+        credentials = session_data.get("credentials_attempted", [])
+        service = session_data.get("target_service", "")
 
         # Update counts
         profile.session_count += 1
@@ -70,23 +71,25 @@ class BehavioralFingerprinter:
         # Timing analysis
         if len(commands) >= 2:
             timing = self.analyze_timing(commands)
-            profile.timing_class = timing['classification']
-            profile.avg_inter_command_ms = timing['avg_interval_ms']
-            profile.timing_regularity = timing['regularity']
+            profile.timing_class = timing["classification"]
+            profile.avg_inter_command_ms = timing["avg_interval_ms"]
+            profile.timing_regularity = timing["regularity"]
 
         # Command fingerprint
         if commands:
-            cmd_texts = [c.get('command', '') for c in commands]
+            cmd_texts = [c.get("command", "") for c in commands]
             profile.command_ngram_hash = self.compute_ngram_hash(cmd_texts)
 
         # Credential pattern
         if credentials:
-            cred_tuples = [(c.get('username', ''), c.get('password', '')) for c in credentials]
+            cred_tuples = [
+                (c.get("username", ""), c.get("password", "")) for c in credentials
+            ]
             profile.credential_pattern = self.classify_credential_pattern(cred_tuples)
 
         # Tool identification
         if commands:
-            cmd_texts = [c.get('command', '') for c in commands]
+            cmd_texts = [c.get("command", "") for c in commands]
             tool, confidence = self.identify_tool(cmd_texts, credentials)
             profile.tool_identification = tool
             profile.tool_confidence = confidence
@@ -102,13 +105,13 @@ class BehavioralFingerprinter:
             Dict with 'classification', 'avg_interval_ms', 'regularity'
         """
         if len(commands) < 2:
-            return {'classification': 'unknown', 'avg_interval_ms': 0, 'regularity': 0}
+            return {"classification": "unknown", "avg_interval_ms": 0, "regularity": 0}
 
         intervals = []
         for i in range(1, len(commands)):
             try:
-                t1 = datetime.fromisoformat(commands[i - 1].get('timestamp', ''))
-                t2 = datetime.fromisoformat(commands[i].get('timestamp', ''))
+                t1 = datetime.fromisoformat(commands[i - 1].get("timestamp", ""))
+                t2 = datetime.fromisoformat(commands[i].get("timestamp", ""))
                 delta_ms = (t2 - t1).total_seconds() * 1000
                 if 0 < delta_ms < 300000:  # 0 to 5 minutes
                     intervals.append(delta_ms)
@@ -116,7 +119,7 @@ class BehavioralFingerprinter:
                 continue
 
         if not intervals:
-            return {'classification': 'unknown', 'avg_interval_ms': 0, 'regularity': 0}
+            return {"classification": "unknown", "avg_interval_ms": 0, "regularity": 0}
 
         avg = sum(intervals) / len(intervals)
 
@@ -133,20 +136,20 @@ class BehavioralFingerprinter:
 
         # Classification
         if avg < 100:  # Less than 100ms avg
-            classification = 'automated'
+            classification = "automated"
         elif regularity > 0.8:
-            classification = 'automated'
+            classification = "automated"
         elif regularity > 0.5:
-            classification = 'semi_automated'
+            classification = "semi_automated"
         elif avg > 2000:  # More than 2s avg
-            classification = 'human'
+            classification = "human"
         else:
-            classification = 'semi_automated'
+            classification = "semi_automated"
 
         return {
-            'classification': classification,
-            'avg_interval_ms': round(avg, 1),
-            'regularity': round(regularity, 3),
+            "classification": classification,
+            "avg_interval_ms": round(avg, 1),
+            "regularity": round(regularity, 3),
         }
 
     def compute_ngram_hash(self, commands: List[str], n: int = 3) -> str:
@@ -157,15 +160,16 @@ class BehavioralFingerprinter:
             # Use individual commands
             ngrams = [tuple(commands)]
         else:
-            ngrams = [tuple(commands[i:i + n]) for i in range(len(commands) - n + 1)]
+            ngrams = [tuple(commands[i : i + n]) for i in range(len(commands) - n + 1)]
 
         # Hash the sorted set of ngrams for order-independent matching
         ngram_strs = sorted(set(str(ng) for ng in ngrams))
-        combined = '|'.join(ngram_strs)
+        combined = "|".join(ngram_strs)
         return hashlib.md5(combined.encode()).hexdigest()
 
-    def compute_similarity(self, hash1: str, commands1: List[str],
-                          commands2: List[str], n: int = 3) -> float:
+    def compute_similarity(
+        self, hash1: str, commands1: List[str], commands2: List[str], n: int = 3
+    ) -> float:
         """
         Compute Jaccard similarity between two command sequences.
         """
@@ -175,7 +179,7 @@ class BehavioralFingerprinter:
         def get_ngrams(cmds):
             if len(cmds) < n:
                 return {tuple(cmds)}
-            return {tuple(cmds[i:i + n]) for i in range(len(cmds) - n + 1)}
+            return {tuple(cmds[i : i + n]) for i in range(len(cmds) - n + 1)}
 
         set1 = get_ngrams(commands1)
         set2 = get_ngrams(commands2)
@@ -193,7 +197,7 @@ class BehavioralFingerprinter:
             'dictionary', 'spray', 'targeted', 'random'
         """
         if not credentials:
-            return 'unknown'
+            return "unknown"
 
         usernames = [c[0] for c in credentials]
         passwords = [c[1] for c in credentials]
@@ -202,60 +206,74 @@ class BehavioralFingerprinter:
 
         # Spray: many usernames, few passwords
         if len(unique_users) > 3 and len(unique_passwords) <= 3:
-            return 'spray'
+            return "spray"
 
         # Dictionary: few usernames, many passwords
         if len(unique_users) <= 2 and len(unique_passwords) > 5:
-            return 'dictionary'
+            return "dictionary"
 
         # Targeted: very few attempts, specific credentials
         if len(credentials) <= 3:
-            return 'targeted'
+            return "targeted"
 
         # Check for common password lists
         common_passwords = {
-            'password', '123456', 'admin', 'root', 'toor', 'test',
-            'letmein', 'qwerty', '12345678', 'abc123', 'password1',
-            'iloveyou', '1234567', 'monkey', 'dragon',
+            "password",
+            "123456",
+            "admin",
+            "root",
+            "toor",
+            "test",
+            "letmein",
+            "qwerty",
+            "12345678",
+            "abc123",
+            "password1",
+            "iloveyou",
+            "1234567",
+            "monkey",
+            "dragon",
         }
         common_count = sum(1 for p in passwords if p.lower() in common_passwords)
         if common_count > len(passwords) * 0.5:
-            return 'dictionary'
+            return "dictionary"
 
-        return 'random'
+        return "random"
 
-    def identify_tool(self, commands: List[str],
-                      credentials: List[Dict] = None) -> Tuple[str, float]:
+    def identify_tool(
+        self, commands: List[str], credentials: List[Dict] = None
+    ) -> Tuple[str, float]:
         """
         Identify the tool/malware used based on command patterns.
 
         Returns:
             (tool_name, confidence_score)
         """
-        best_match = 'unknown'
+        best_match = "unknown"
         best_score = 0.0
 
-        cmd_text = ' '.join(commands).lower()
+        cmd_text = " ".join(commands).lower()
 
         for tool_name, signatures in self._tool_signatures.items():
             score = 0
-            max_possible = len(signatures['commands']) + len(signatures.get('keywords', []))
+            max_possible = len(signatures["commands"]) + len(
+                signatures.get("keywords", [])
+            )
 
-            for pattern in signatures['commands']:
+            for pattern in signatures["commands"]:
                 if pattern.lower() in cmd_text:
                     score += 1
 
-            for keyword in signatures.get('keywords', []):
+            for keyword in signatures.get("keywords", []):
                 if keyword.lower() in cmd_text:
                     score += 0.5
 
             # Check credential patterns
-            if credentials and 'credentials' in signatures:
+            if credentials and "credentials" in signatures:
                 cred_tuples = set(
-                    (c.get('username', ''), c.get('password', ''))
-                    for c in credentials
+                    (c.get("username", ""), c.get("password", "")) for c in credentials
                 )
-                known_creds = set(signatures['credentials'])
+                known_creds = set(signatures["credentials"])
                 overlap = len(cred_tuples & known_creds)
                 score += overlap
 
@@ -281,43 +299,67 @@ class BehavioralFingerprinter:
     def _build_tool_signatures(self) -> Dict[str, Dict]:
         """Build tool identification signatures."""
         return {
-            'Mirai': {
-                'commands': [
-                    '/bin/busybox', 'busybox MIRAI', 'busybox ECCHI',
-                    'cat /proc/mounts', 'echo -ne',
-                    'cd /tmp; wget', 'cd /tmp || cd /var/run',
+            "Mirai": {
+                "commands": [
+                    "/bin/busybox",
+                    "busybox MIRAI",
+                    "busybox ECCHI",
+                    "cat /proc/mounts",
+                    "echo -ne",
+                    "cd /tmp; wget",
+                    "cd /tmp || cd /var/run",
                 ],
-                'keywords': ['busybox', 'mirai', 'dvrHelper'],
-                'credentials': [
-                    ('root', 'vizxv'), ('root', 'admin'), ('root', 'xc3511'),
-                    ('root', '888888'), ('root', '54321'),
+                "keywords": ["busybox", "mirai", "dvrHelper"],
+                "credentials": [
+                    ("root", "vizxv"),
+                    ("root", "admin"),
+                    ("root", "xc3511"),
+                    ("root", "888888"),
+                    ("root", "54321"),
                 ],
             },
-            'Hajime': {
-                'commands': [
-                    'wget', 'tftp', '/bin/busybox', 'echo -ne',
-                    'cat /proc/mounts',
+            "Hajime": {
+                "commands": [
+                    "wget",
+                    "tftp",
+                    "/bin/busybox",
+                    "echo -ne",
+                    "cat /proc/mounts",
                 ],
-                'keywords': ['hajime', '.i.'],
+                "keywords": ["hajime", ".i."],
             },
-            'Generic Scanner': {
-                'commands': [
-                    'uname -a', 'cat /etc/passwd', 'id', 'whoami',
+            "Generic Scanner": {
+                "commands": [
+                    "uname -a",
+                    "cat /etc/passwd",
+                    "id",
+                    "whoami",
                 ],
-                'keywords': ['nmap', 'masscan', 'zmap', 'shodan'],
+                "keywords": ["nmap", "masscan", "zmap", "shodan"],
             },
-            'Cryptominer': {
-                'commands': [
-                    'wget', 'curl', 'chmod +x', './miner', 'xmrig',
-                    'nohup', 'stratum+tcp',
+            "Cryptominer": {
+                "commands": [
+                    "wget",
+                    "curl",
+                    "chmod +x",
+                    "./miner",
+                    "xmrig",
+                    "nohup",
+                    "stratum+tcp",
                 ],
-                'keywords': ['xmrig', 'minergate', 'monero', 'cryptonight', 'stratum'],
+                "keywords": ["xmrig", "minergate", "monero", "cryptonight", "stratum"],
             },
-            'Manual Operator': {
-                'commands': [
-                    'ls -la', 'cat /etc/passwd', 'netstat', 'ps aux',
-                    'find', 'grep', 'history', 'last',
+            "Manual Operator": {
+                "commands": [
+                    "ls -la",
+                    "cat /etc/passwd",
+                    "netstat",
+                    "ps aux",
+                    "find",
+                    "grep",
+                    "history",
+                    "last",
                 ],
-                'keywords': [],
+                "keywords": [],
             },
         }

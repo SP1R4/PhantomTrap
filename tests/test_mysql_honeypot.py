@@ -34,6 +34,7 @@ def honeypot(logger):
 
 # --- Protocol unit tests ---
 
+
 def test_make_packet_structure():
     """Verify packet has 3-byte length + 1-byte sequence + payload."""
     payload = b"hello"
@@ -83,6 +84,7 @@ def test_resultset_structure():
 
 
 # --- Integration tests ---
+
 
 @pytest.mark.asyncio
 async def test_start_stop(honeypot):
@@ -199,7 +201,9 @@ async def test_query_show_databases(honeypot):
 
     # Read response — should be a resultset (first byte = column count)
     result_header = await reader.readexactly(4)
-    result_length = result_header[0] | (result_header[1] << 8) | (result_header[2] << 16)
+    result_length = (
+        result_header[0] | (result_header[1] << 8) | (result_header[2] << 16)
+    )
     result_payload = await reader.readexactly(result_length)
     # Column count should be > 0 (it's a resultset, not an error)
     assert result_payload[0] != 0xFF  # Not an error
@@ -210,6 +214,7 @@ async def test_query_show_databases(honeypot):
 
 
 # --- New protocol tests ---
+
 
 async def _connect_and_auth(honeypot):
     """Helper: start honeypot, connect, complete auth handshake, return reader/writer."""
@@ -250,7 +255,9 @@ async def _send_query(reader, writer, query_str):
     await writer.drain()
 
     result_header = await reader.readexactly(4)
-    result_length = result_header[0] | (result_header[1] << 8) | (result_header[2] << 16)
+    result_length = (
+        result_header[0] | (result_header[1] << 8) | (result_header[2] << 16)
+    )
     result_payload = await reader.readexactly(result_length)
     return result_payload
 
@@ -349,7 +356,7 @@ async def test_greeting_connection_id_increments(honeypot):
         payload = await reader.readexactly(length)
         # Connection ID is at bytes 1-4 after version string (null-terminated)
         version_end = payload.index(0x00, 1)  # Find null after version string
-        conn_id = struct.unpack("<I", payload[version_end + 1:version_end + 5])[0]
+        conn_id = struct.unpack("<I", payload[version_end + 1 : version_end + 5])[0]
         connection_ids.append(conn_id)
         writer.close()
         await writer.wait_closed()
@@ -374,5 +381,5 @@ def test_greeting_with_custom_connection_id():
     # Find version null terminator, then read 4-byte conn_id
     payload = pkt[4:]  # Skip header
     version_end = payload.index(0x00, 1)
-    conn_id = struct.unpack("<I", payload[version_end + 1:version_end + 5])[0]
+    conn_id = struct.unpack("<I", payload[version_end + 1 : version_end + 5])[0]
     assert conn_id == 100

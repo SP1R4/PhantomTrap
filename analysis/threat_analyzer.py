@@ -12,8 +12,20 @@ from core.manager import HoneypotSession, AttackerType, ThreatLevel
 class ThreatAnalyzer:
     """Analyzes threats and classifies attackers."""
 
-    def __init__(self, logger):
+    def __init__(self, logger, ml_config=None):
         self.logger = logger
+
+        # Optional ML scorer. Always available (built-in fallback model), but
+        # only consulted when ml_config enables it. It raises the rule score;
+        # it never lowers it, so the regex signal remains a floor.
+        self.ml_scorer = None
+        if (ml_config or {}).get("enabled", False):
+            try:
+                from analysis.ml_scorer import MLThreatScorer
+
+                self.ml_scorer = MLThreatScorer(ml_config, logger)
+            except Exception as exc:  # pragma: no cover - defensive
+                self.logger.warning(f"ML scorer unavailable: {exc}")
 
         # Known malicious patterns (~35 patterns)
         self.malicious_commands = [
@@ -270,7 +282,19 @@ class ThreatAnalyzer:
                 bonus += 1
                 break
 
-        return min(base_score + bonus, 10)
+        rule_score = min(base_score + bonus, 10)
+
+        # ML lift: take the higher of the rule score and the learned model, so a
+        # novel campaign that dodges the regexes can still be flagged while the
+        # rule signal remains a floor.
+        if self.ml_scorer is not None:
+            try:
+                ml_result = self.ml_scorer.score(session.to_dict())
+                return max(rule_score, int(ml_result.get("score", 0)))
+            except Exception as exc:  # pragma: no cover - defensive
+                self.logger.debug(f"ML scoring failed: {exc}")
+
+        return rule_score
 
     async def detect_c2_patterns(self, session: HoneypotSession) -> Optional[str]:
         """

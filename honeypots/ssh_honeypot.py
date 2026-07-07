@@ -14,6 +14,7 @@ import random
 import time
 
 from honeypots.fake_filesystem import RealisticFilesystem
+from honeypots.anti_detection import AntiDetection
 
 
 # Fallback credential set used only when the honeypot config does not supply
@@ -33,12 +34,25 @@ class HoneypotSSHServerSession(SSHServerSession):
     """SSH server session handler with realistic shell emulation."""
 
     def __init__(
-        self, session_callback, filesystem, system_profile=None, username="root"
+        self,
+        session_callback,
+        filesystem,
+        system_profile=None,
+        username="root",
+        resolver=None,
+        fs_store=None,
     ):
         self.session_callback = session_callback
         self.session_data = {"commands": [], "username": username, "password": None}
         self.filesystem = filesystem
         self.profile = system_profile
+        # High-interaction fallback for unknown commands (sandbox / LLM).
+        self._resolver = resolver
+        # Attacker-scoped filesystem persistence.
+        self._fs_store = fs_store
+        self._session_key = "default"
+        # Answers honeypot/sandbox fingerprinting probes as a real host would.
+        self._anti_detect = AntiDetection(system_profile)
         self._username = username
         self._hostname = system_profile.hostname if system_profile else "server"
         self._env = {
@@ -56,6 +70,19 @@ class HoneypotSSHServerSession(SSHServerSession):
 
     def connection_made(self, chan: SSHServerChannel):
         self._chan = chan
+        # Key session state (persistence, sandbox container) to the attacker.
+        try:
+            peer = chan.get_extra_info("peername")
+            if peer:
+                self._session_key = peer[0]
+        except Exception:
+            pass
+        # Restore this attacker's previously persisted filesystem changes.
+        if self._fs_store is not None:
+            try:
+                self._fs_store.apply_to(self._session_key, self.filesystem)
+            except Exception:
+                pass
 
     def shell_requested(self) -> bool:
         # Send prompt after shell is established
@@ -135,7 +162,24 @@ class HoneypotSSHServerSession(SSHServerSession):
                 self._chan.write("\n")
 
         self._env["PWD"] = self.filesystem.cwd
+        self._save_fs_state()
         self._send_prompt()
+
+    @staticmethod
+    def _is_unknown_output(output: str) -> bool:
+        """True when output is the emulator's 'command not found' sentinel."""
+        return output.startswith("bash: ") and output.rstrip().endswith(
+            "command not found"
+        )
+
+    def _save_fs_state(self):
+        """Persist this attacker's filesystem changes (if persistence is on)."""
+        if self._fs_store is None:
+            return
+        try:
+            self._fs_store.save(self._session_key, self.filesystem.export_state())
+        except Exception:
+            pass
 
     async def _execute_shell_line(self, line: str) -> str:
         """Execute a shell line handling ;, &&, ||."""
@@ -149,6 +193,24 @@ class HoneypotSSHServerSession(SSHServerSession):
                 continue
 
             output = self._execute_single_command(seg_cmd)
+
+            # High-interaction fallback: if the emulator did not recognise the
+            # command, ask the resolver (sandbox / LLM) before surfacing the
+            # tell-tale "command not found".
+            if (
+                self._resolver is not None
+                and self._resolver.active
+                and self._is_unknown_output(output)
+            ):
+                replacement = await self._resolver.resolve(
+                    seg_cmd,
+                    self.filesystem.cwd,
+                    self._username,
+                    self._session_key,
+                )
+                if replacement is not None:
+                    output = replacement
+
             success = not output.startswith(
                 ("bash:", "cat:", "cd:", "ls:", "rm:", "mkdir:", "chmod:")
             )
@@ -444,10 +506,21 @@ class HoneypotSSHServerSession(SSHServerSession):
         if handler:
             return handler(args, flag_args, pos_args)
 
-        # Check if it's in the filesystem bin
-        if self.filesystem.file_exists(
-            f"/usr/bin/{cmd}"
-        ) or self.filesystem.file_exists(f"/usr/sbin/{cmd}"):
+        # Anti-detection: answer known honeypot/sandbox fingerprinting probes
+        # (systemd-detect-virt, /proc/1/cgroup, TracerPid, DMI identity, ...)
+        # exactly as a real bare-metal host would.
+        probe_reply = self._anti_detect.respond(cmd, args, command)
+        if probe_reply is not None:
+            return probe_reply
+
+        # Check if it's in the filesystem bin, or is a binary every real Ubuntu
+        # host ships. Returning empty success (not "command not found") avoids
+        # the loudest emulator tell.
+        if (
+            self.filesystem.file_exists(f"/usr/bin/{cmd}")
+            or self.filesystem.file_exists(f"/usr/sbin/{cmd}")
+            or self._anti_detect.is_known_binary(cmd)
+        ):
             return ""  # Pretend it ran successfully with no output
 
         return f"bash: {cmd}: command not found"
@@ -482,7 +555,10 @@ class HoneypotSSHServerSession(SSHServerSession):
             return "cat: missing file operand"
         outputs = []
         for f in pos_args:
-            outputs.append(self.filesystem.read_file(f))
+            # Anti-detection: sensitive /proc and /sys paths that honeypot and
+            # container detectors read get a real-host answer.
+            probe = self._anti_detect.read_path(f)
+            outputs.append(probe if probe is not None else self.filesystem.read_file(f))
         return "\n".join(outputs)
 
     def _cmd_whoami(self, args, flags, pos_args) -> str:
@@ -1123,7 +1199,37 @@ class SSHHoneypot:
         self.max_download_bytes = config.get("max_download_bytes", 10 * 1024 * 1024)
         self.download_timeout = config.get("download_timeout", 15)
 
+        # High-interaction unknown-command fallback (sandbox / LLM) and
+        # attacker-scoped filesystem persistence. Both default off.
+        self.resolver = self._build_resolver(config)
+        self.fs_store = self._build_fs_store(config)
+
         self.host_key = self._generate_host_key()
+
+    def _build_resolver(self, config: Dict[str, Any]):
+        if not (
+            config.get("sandbox_shell", {}).get("enabled")
+            or config.get("command_synthesis", {}).get("enabled")
+        ):
+            return None
+        try:
+            from honeypots.unknown_resolver import UnknownCommandResolver
+
+            return UnknownCommandResolver(config, self.logger, self.system_profile)
+        except Exception as exc:
+            self.logger.warning(f"Unknown-command resolver unavailable: {exc}")
+            return None
+
+    def _build_fs_store(self, config: Dict[str, Any]):
+        if not config.get("persistence", {}).get("enabled"):
+            return None
+        try:
+            from honeypots.persistent_fs import AttackerFSStore
+
+            return AttackerFSStore(config.get("persistence", {}), self.logger)
+        except Exception as exc:
+            self.logger.warning(f"Filesystem persistence unavailable: {exc}")
+            return None
 
     def _generate_host_key(self) -> str:
         key_path = self.config.get("host_key_path", "config/ssh_host_key")
@@ -1151,6 +1257,11 @@ class SSHHoneypot:
             raise
 
     async def stop(self):
+        if self.resolver is not None:
+            try:
+                await self.resolver.shutdown()
+            except Exception:
+                pass
         if self.server:
             self.server.close()
             await self.server.wait_closed()
@@ -1163,6 +1274,8 @@ class SSHHoneypot:
             fs,
             system_profile=self.system_profile,
             username="root",
+            resolver=self.resolver,
+            fs_store=self.fs_store,
         )
 
     async def _session_callback(self, event_type: str, data: Any):

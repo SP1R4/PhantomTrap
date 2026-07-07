@@ -51,6 +51,11 @@ class RealisticFilesystem:
         self._file_contents: Dict[str, str] = {}
         # Commands appended by attacker (grows .bash_history)
         self._history_additions: List[str] = []
+        # Attacker-caused mutations, tracked so a session's changes can be
+        # snapshotted and replayed for a returning attacker (see export_state).
+        self._written_paths: set = set()
+        self._created_dirs: List[str] = []
+        self._removed_paths: set = set()
 
         self._build_filesystem()
 
@@ -1033,6 +1038,8 @@ class RealisticFilesystem:
         """Write content to a file (in-memory)."""
         path = self._normalize_path(path)
         self._file_contents[path] = content
+        self._written_paths.add(path)
+        self._removed_paths.discard(path)
         parent = os.path.dirname(path)
         name = os.path.basename(path)
         if parent in self._dirs:
@@ -1067,6 +1074,8 @@ class RealisticFilesystem:
                 name, "drwxr-xr-x", "root", "root", 4096, time.time(), is_dir=True
             )
         )
+        if path not in self._created_dirs:
+            self._created_dirs.append(path)
         return True, ""
 
     def remove_file(self, path: str) -> Tuple[bool, str]:
@@ -1077,6 +1086,8 @@ class RealisticFilesystem:
         if path not in self._file_contents and not self.file_exists(path):
             return False, f"rm: cannot remove '{path}': No such file or directory"
         self._file_contents.pop(path, None)
+        self._written_paths.discard(path)
+        self._removed_paths.add(path)
         parent = os.path.dirname(path)
         name = os.path.basename(path)
         if parent in self._dirs:
@@ -1123,6 +1134,37 @@ class RealisticFilesystem:
     def add_history(self, command: str):
         """Append a command to .bash_history."""
         self._history_additions.append(command)
+
+    def export_state(self) -> Dict:
+        """Snapshot the attacker-caused mutations for persistence.
+
+        Only deltas are captured (files written, dirs created, files removed,
+        commands run) -- never the ~500-file base image, which is regenerated
+        deterministically from the SystemProfile on each start.
+        """
+        return {
+            "version": 1,
+            "written": {p: self._file_contents.get(p, "") for p in self._written_paths},
+            "created_dirs": list(self._created_dirs),
+            "removed": list(self._removed_paths),
+            "history": list(self._history_additions),
+        }
+
+    def import_state(self, state: Dict) -> None:
+        """Replay a previously exported snapshot onto this filesystem."""
+        if not state:
+            return
+        for path in state.get("created_dirs", []):
+            if path not in self._dirs:
+                self.make_dir(path)
+        for path, content in state.get("written", {}).items():
+            self.write_file(path, content)
+        for path in state.get("removed", []):
+            norm = self._normalize_path(path)
+            if norm in self._file_contents or self.file_exists(norm):
+                self.remove_file(norm)
+        for command in state.get("history", []):
+            self._history_additions.append(command)
 
     def _normalize_path(self, path: str) -> str:
         """Normalize a path, resolving relative references."""

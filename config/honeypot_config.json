@@ -28,7 +28,31 @@
       "accept_after_failures": 3,
       "fetch_downloads": false,
       "max_download_bytes": 10485760,
-      "download_timeout": 15
+      "download_timeout": 15,
+      "command_synthesis": {
+        "enabled": false,
+        "model": "claude-haiku-4-5-20251001",
+        "api_key_env": "ANTHROPIC_API_KEY",
+        "cache_path": "data/command_cache.json",
+        "max_tokens": 512,
+        "timeout": 12,
+        "max_calls_per_run": 500
+      },
+      "sandbox_shell": {
+        "enabled": false,
+        "backend": "docker",
+        "image": "ubuntu:22.04",
+        "network": "none",
+        "timeout": 8,
+        "memory": "256m",
+        "cpus": "0.5",
+        "read_only": true
+      },
+      "persistence": {
+        "enabled": false,
+        "directory": "data/fs_state",
+        "max_state_bytes": 2097152
+      }
     },
     {
       "type": "http",
@@ -119,6 +143,33 @@
     "sandbox_integration": {
       "enabled": false,
       "cuckoo_api": "http://localhost:8090"
+    }
+  },
+
+  "ml_scoring": {
+    "enabled": false,
+    "model_path": "data/models/threat_model.pkl"
+  },
+
+  "intel_export": {
+    "enabled": false,
+    "min_threat_score": 5,
+    "output_dir": "data/intel",
+    "identity_name": "PhantomTrap",
+    "suricata_sid_base": 3000000,
+    "taxii": {
+      "enabled": false,
+      "collection_url": "https://taxii.example.com/api/collections/<id>/objects/",
+      "token": "YOUR_TAXII_TOKEN",
+      "timeout": 20
+    },
+    "misp": {
+      "enabled": false,
+      "url": "https://misp.example.com",
+      "api_key": "YOUR_MISP_API_KEY",
+      "verify_tls": true,
+      "distribution": 0,
+      "timeout": 20
     }
   },
 

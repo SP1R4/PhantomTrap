@@ -147,6 +147,7 @@ class HoneypotManager:
         self.alert_system = None
         self.intelligence_feed = None
         self.signature_generator = None
+        self.intel_exporter = None
 
         # New components
         self.database = None
@@ -254,12 +255,23 @@ class HoneypotManager:
             from analysis.intelligence import ThreatIntelligence
             from analysis.signature_gen import SignatureGenerator
 
-            self.threat_analyzer = ThreatAnalyzer(self.logger)
+            self.threat_analyzer = ThreatAnalyzer(
+                self.logger, ml_config=self.config.get("ml_scoring", {})
+            )
             self.alert_system = AlertSystem(self.config.get("alerts", {}), self.logger)
             self.intelligence_feed = ThreatIntelligence(
                 self.config.get("threat_intel", {}), self.logger
             )
             self.signature_generator = SignatureGenerator(self.logger)
+
+            try:
+                from analysis.intel_export import IntelExporter
+
+                self.intel_exporter = IntelExporter(
+                    self.config.get("intel_export", {}), self.logger
+                )
+            except Exception as exc:
+                self.logger.warning(f"Intel exporter unavailable: {exc}")
 
             self.logger.info("Analysis components loaded")
         except ImportError as e:
@@ -585,8 +597,8 @@ class HoneypotManager:
             session.attacker_type = await self.threat_analyzer.classify_attacker(
                 session
             )
-            session.threat_score = await self.threat_analyzer.calculate_threat_score(
-                session
+            session.threat_score = (
+                await self.threat_analyzer.calculate_advanced_threat_score(session)
             )
 
             # C2 detection
@@ -636,6 +648,10 @@ class HoneypotManager:
             f"Type={session.attacker_type.value}"
         )
 
+        # Export standards-based threat intel (STIX / MISP / Suricata) for
+        # sessions that cleared the configured threat floor.
+        await self._export_intel(session)
+
         # Save session to database
         await self._save_session(session)
 
@@ -651,6 +667,40 @@ class HoneypotManager:
                 "attacker_type": session.attacker_type.value,
             },
         )
+
+    async def _export_intel(self, session: HoneypotSession):
+        """Emit STIX/MISP/Suricata intel for a session and optionally push it.
+
+        Gated on ``intel_export.enabled`` and a minimum threat score so the
+        honeypot does not flood feeds with benign scans.
+        """
+        exporter = self.intel_exporter
+        if exporter is None or not exporter.enabled:
+            return
+        cfg = self.config.get("intel_export", {})
+        if session.threat_score < cfg.get("min_threat_score", 5):
+            return
+
+        session_dict = session.to_dict()
+        try:
+            out_dir = cfg.get("output_dir", "data/intel")
+            os.makedirs(out_dir, exist_ok=True)
+
+            bundle = exporter.to_stix_bundle([session_dict])
+            with open(f"{out_dir}/{session.session_id}.stix.json", "w") as fh:
+                json.dump(bundle, fh, indent=2)
+
+            rules = exporter.to_suricata_rules([session_dict])
+            if rules:
+                with open(f"{out_dir}/{session.session_id}.rules", "w") as fh:
+                    fh.write("\n".join(rules) + "\n")
+
+            if cfg.get("taxii", {}).get("enabled"):
+                await exporter.push_stix_to_taxii(bundle)
+            if cfg.get("misp", {}).get("enabled"):
+                await exporter.push_event_to_misp(exporter.to_misp_event(session_dict))
+        except Exception as exc:
+            self.logger.error(f"Intel export failed: {exc}")
 
     async def _save_session(self, session: HoneypotSession):
         """Save session to the database, and optionally a per-session JSON file."""
